@@ -267,7 +267,9 @@ def plan(profile=None, results=None, *, root=ROOT):
     return {
         **base,
         "adapter": slug,
-        "sdk_cli": ".venv/bin/python workflow.py",
+        "sdk_cli": "./bloodlink sdk"
+        if (Path(__file__).parent / "main.blood").exists()
+        else "python3 workflow.py",
         "workspace": f".local/sdk/{slug}",
         "verified": verified,
         "pending": tasks,
@@ -326,7 +328,7 @@ class Contract(unittest.TestCase):
 """)
     return {
         "draft": str(path),
-        "test": [".venv/bin/python", "-m", "unittest", "discover", "-s", str(path)],
+        "test": ["python3", "-m", "unittest", "discover", "-s", str(path)],
     }
 
 
