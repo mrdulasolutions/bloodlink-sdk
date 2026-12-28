@@ -21,23 +21,23 @@ Stop when the next task requires an owner decision or unsupported firmware, or w
 Run from the repository root. These examples illustrate an offline draft for a hypothetical sensor.
 
 ```sh
-.venv/bin/python workflow.py scaffold demo-sensor --transport usb
-.venv/bin/python workflow.py record demo-sensor temperature.read https://example.org/spec "Illustrative only. Replace with a verified measurement format and constraints."
+python3 workflow.py scaffold demo-sensor --transport usb
+python3 workflow.py record demo-sensor temperature.read https://example.org/spec "Illustrative only. Replace with a verified measurement format and constraints."
 ```
 
 Edit `.local/sdk/demo-sensor/driver.py` and create `test_temperature_read.py` there. After reviewing the draft, run
 
 ```sh
-.venv/bin/python -m unittest discover -s .local/sdk/demo-sensor
+python3 -m unittest discover -s .local/sdk/demo-sensor
 ```
 
 After a successful capability test, record the actual test summary.
 
 ```sh
-.venv/bin/python workflow.py attest demo-sensor temperature.read "Replace with the test command and outcomes"
+python3 workflow.py attest demo-sensor temperature.read "Replace with the test command and outcomes"
 ```
 
-To plan against a local JSON profile, use `.venv/bin/python workflow.py plan path/to/profile.json`. The profile requires an adapter identifier and a list of capabilities with unique IDs. For example
+To plan against a local JSON profile, use `python3 workflow.py plan path/to/profile.json`. The profile requires an adapter identifier and a list of capabilities with unique IDs. For example
 
 ```json
 {"adapter":"demo-sensor","transport":"usb","capabilities":[{"id":"temperature.read"}]}

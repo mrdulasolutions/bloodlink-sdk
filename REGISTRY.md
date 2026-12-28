@@ -2,6 +2,21 @@
 
 A catalog tracks device descriptions and declared actions. The runtime grants no permissions or executable handlers when you import metadata. Running a new hardware driver still requires implementation, review and tests. An installed community record never replaces the bundled Mentra Live handler.
 
+## Unified CLI
+
+From the [runtime checkout](https://github.com/mrdulasolutions/bloodlink), use `./bloodlink registry` wherever the examples below say `python registry.py`. The top-level shortcuts work from that same checkout.
+
+| Command | Effect |
+|---|---|
+| `./bloodlink search mentra` | Search the active verified snapshot offline |
+| `./bloodlink install mentra-live` | Return the bundled record or install a new community ID as metadata |
+| `./bloodlink update` | Fetch the preview's pinned Git revision and verify the index and every manifest before switching the local selection |
+| `./bloodlink update --revision COMMIT --sha256 DIGEST` | Select another reviewed snapshot using a full 40-character Git revision and the 64-character index digest |
+| `./bloodlink publish FILE` | Validate a new manifest and preview it locally |
+| `./bloodlink publish FILE --submit` | Use Git and the authenticated GitHub CLI to fork if needed, push a new branch and open a pull request on the registry |
+
+For submission, configure your Git author identity and GitHub HTTPS credentials. Check `gh auth status` first. The branch contains only the manifest and rebuilt index. Git author information is public too. The command handles new IDs. Changes to existing IDs go through manual review. A failed PR creation after a successful push may leave a branch on GitHub.
+
 ## Local inventory
 
 Run from the project root. The registry uses only Python's standard library.
@@ -34,7 +49,7 @@ JSON
 python registry.py index "$bundle"
 ```
 
-Index creation validates each file and prints the index digest. Distribute the directory as a snapshot and provide the digest through a separate trusted channel. Use a fresh directory per release. BloodLink does no automatic fetching, hosting, signing or publishing.
+Index creation validates each file and prints the index digest. Distribute the directory as a snapshot and provide the digest through a separate trusted channel. Use a fresh directory per release. The offline commands below use files only.
 
 As a recipient, inspect a snapshot using the trusted index digest. Review the record before importing it. For a local demonstration use the digest printed above.
 
