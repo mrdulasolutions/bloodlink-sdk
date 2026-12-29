@@ -1,0 +1,3 @@
+[
+  {"action":"identity.read","input":"Example,Instrument,0,1\n","expected":"Example,Instrument,0,1"}
+]

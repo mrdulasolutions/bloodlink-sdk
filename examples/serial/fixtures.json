@@ -1,0 +1,4 @@
+[
+  {"action":"sample.read","input":"-12.4\r\n","expected":"-12.4"},
+  {"action":"sample.read","input":" READY \n","expected":" READY "}
+]

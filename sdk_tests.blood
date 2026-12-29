@@ -69,10 +69,55 @@ test "USB fields accept eligible synthetic descriptors only" {
 
 test "portable examples execute with their published fixtures" {
     provide { std.sys.Host } {
-        for example in ["temperature", "labels", "usb"] {
+        for example in ["temperature", "labels", "usb", "serial", "instrument", "bridge", "protocol"] {
             let dir = "examples/$example"
             let result = sdk(["test-file", "$dir/manifest.json", "$dir/fixtures.json"])
             assert result.contains("\"passed\":true")
         }
+    }
+}
+
+test "offline transport fixtures require complete, unambiguous replies" {
+    assert decode_line("line.read"," 42 \r\n") == " 42 "
+    for invalid in ["", "\n", "x", "a\nb\n", "a\rb\n", "a\0b\n"] {
+        assert decode_line("line.request",invalid).starts_with("Error:")
+    }
+    assert decode_line("bridge.call","{\"value\":\"on\"}\n") == "on"
+    for invalid in ["on\n", "{\"value\":0}\n", "{\"value\":\"on\",\"extra\":true}\n"] {
+        assert decode_line("bridge.call",invalid).starts_with("Error:")
+    }
+    provide { std.sys.MemFs } {
+        for transport in ["serial","network"] {
+            assert sdk(["scaffold",transport.clone(),"--transport",transport.clone()]).contains("manifest.json")
+            assert sdk(["test",transport.clone()]).contains("\"passed\":true")
+            assert sdk(["run",transport.clone(),"sample.read","data\n"]).contains("\"output\":\"data\"")
+        }
+    }
+}
+
+test "protocol frames accept only declared sizes and fixed binary requests" {
+    let op = Operation { id:"probe.start",op:"binary.request",value:"a500ff:4" }
+    let .Some(frame) = protocol_frame(op,"") else { assert false; return }
+    assert std.enc.hex_str(frame.view_of()) == "a500ff"
+    assert protocol_frame(op,"abcd").is_none()
+    assert sdk_offline(op.op,op.value,"FF000A80") == "ff000a80"
+    assert sdk_offline(op.op,op.value,"FF000A").starts_with("Error:")
+    assert sdk_offline("binary.read","2","00gg").starts_with("Error:")
+    assert sdk_offline("binary.read","2","00ff") == "00ff"
+    assert sdk_offline("line.stream","2","a\nb\r\n") == r#"["a","b"]"#
+    for invalid in ["a\nb","a\n","a\n\n","a\nb\nc\n"] {
+        assert sdk_offline("line.stream","2",invalid).starts_with("Error:")
+    }
+}
+
+test "encoder previews reviewed bytes offline, including empty passive requests" {
+    provide { std.sys.MemFs } {
+        let _ = sdk(["scaffold","probe","--transport","serial"])
+        assert sdk(["encode","probe","sample.read"]).contains("\"bytes\":0")
+        let path = ".local/sdk/probe/manifest.json"
+        std.sys.write_text(path,r#"{"schema":2,"version":"1.0.0","id":"probe","name":"Probe","transport":"serial","actions":[{"id":"start","op":"binary.request","value":"a500FF:4"}]}"#)?
+        assert sdk(["encode","probe","start"]).contains("\"request_hex\":\"a500ff\"")
+        assert sdk(["encode","probe","start","00"]).starts_with("Error:")
+        assert sdk(["encode","probe","other"]).starts_with("Error:")
     }
 }

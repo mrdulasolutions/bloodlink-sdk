@@ -1,0 +1,4 @@
+[
+  {"action":"brightness.set","input":"{\"value\":\"75\"}\n","expected":"75"},
+  {"action":"brightness.read","input":"{\"value\":\"0\"}\r\n","expected":"0"}
+]

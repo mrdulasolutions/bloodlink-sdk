@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "id": "tcp-instrument",
+  "version": "1.0.0",
+  "name": "TCP instrument identification",
+  "transport": "network",
+  "actions": [
+    {"id":"identity.read","op":"line.request","value":"*IDN?"}
+  ]
+}

@@ -1,0 +1,6 @@
+[
+  {"action":"probe.start","input":"FF000A80","expected":"ff000a80"},
+  {"action":"sample.stream","input":"1\n2\r\n3\n","expected":"[\"1\",\"2\",\"3\"]"},
+  {"action":"counter.read","input":"0003","expected":"0003"},
+  {"action":"probe.stop","input":"OK\r\n","expected":"OK"}
+]

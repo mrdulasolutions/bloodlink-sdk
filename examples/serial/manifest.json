@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "id": "serial-reader",
+  "version": "1.0.0",
+  "name": "Serial line reader",
+  "transport": "serial",
+  "actions": [
+    {"id":"sample.read","op":"line.read","value":""}
+  ]
+}

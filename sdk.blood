@@ -61,9 +61,19 @@ fn sdk_dir(path: str, create: bool) -> bool needs { std.sys.Fs } {
 fn sdk_scaffold(slug: str, transport: str) -> str needs { std.sys.Fs } {
     let path = ".local/sdk/${slug}"
     let transport_json = std.json.encode(transport)
-    let raw = "{\"schema\":2,\"id\":\"${slug}\",\"version\":\"0.1.0\",\"name\":\"${slug}\",\"transport\":${transport_json},\"actions\":[{\"id\":\"temperature.read\",\"op\":\"number.scale\",\"value\":\"10\"},{\"id\":\"identity.read\",\"op\":\"literal\",\"value\":\"${slug}\"}]}"
+    let stream = transport == "serial" || transport == "network"
+    let actions = if stream {
+        r#"[{"id":"sample.read","op":"line.read","value":""}]"#
+    } else {
+        "[{\"id\":\"temperature.read\",\"op\":\"number.scale\",\"value\":\"10\"},{\"id\":\"identity.read\",\"op\":\"literal\",\"value\":\"${slug}\"}]"
+    }
+    let raw = "{\"schema\":2,\"id\":\"${slug}\",\"version\":\"0.1.0\",\"name\":\"${slug}\",\"transport\":${transport_json},\"actions\":$actions}"
     if parse_adapter(raw).is_none() { return "Error: invalid transport, ID or reserved adapter" }
-    let fixtures = "[{\"action\":\"temperature.read\",\"input\":\"235\",\"expected\":\"23.5\"},{\"action\":\"temperature.read\",\"input\":\"-15\",\"expected\":\"-1.5\"},{\"action\":\"identity.read\",\"input\":\"\",\"expected\":\"${slug}\"}]"
+    let fixtures = if stream {
+        r#"[{"action":"sample.read","input":"23.5\r\n","expected":"23.5"}]"#
+    } else {
+        "[{\"action\":\"temperature.read\",\"input\":\"235\",\"expected\":\"23.5\"},{\"action\":\"temperature.read\",\"input\":\"-15\",\"expected\":\"-1.5\"},{\"action\":\"identity.read\",\"input\":\"\",\"expected\":\"${slug}\"}]"
+    }
     if !sdk_dir(".local",true) || !sdk_dir(".local/sdk",true) ||
         (try std.sys.Fs.create_dir_mode(path,448)).is_err() {
         return "Error: draft already exists or directory unavailable"
@@ -144,11 +154,13 @@ pub fn sdk_next(slug: str) -> str needs { std.sys.Fs } {
 pub fn sdk(args: [str]) -> str needs { std.sys.Fs } {
     if args.is_empty() || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
         return r#"BloodLink SDK | offline adapter development
+  research "PUBLIC MODEL"           Prepare web, GitHub and PDF searches for the agent
   scaffold ID [--transport virtual|usb|ble|serial|network]
   check FILE                         Validate a manifest
   test ID                            Run all draft fixtures
   test-file MANIFEST FIXTURES        Verify a portable example
   run ID ACTION INPUT                Evaluate a draft offline
+  encode ID ACTION [INPUT]           Preview the exact outbound stream bytes
   record ID ACTION HTTPS_URL FINDING Save research privately
   attest ID ACTION SUMMARY           Retest and save evidence
   plan ID                            Identify the next task
@@ -157,6 +169,7 @@ Workspace is .local/sdk/ID. No draft receives hardware permissions."#
     if args.len() < 2 { return "Error: missing adapter ID or file" }
     let cmd = args[0]
     let slug = args[1]
+    if cmd == "research" && args.len() == 2 { return research_brief(slug) }
     if cmd == "test-file" && args.len() == 3 {
         let .Some(entry) = parse_adapter(sdk_read(slug,16384)) else { return "Error: missing or invalid manifest" }
         return sdk_conform(entry,sdk_read(args[2],65536))
@@ -181,6 +194,14 @@ Workspace is .local/sdk/ID. No draft receives hardware permissions."#
     let raw = sdk_read("${path}/manifest.json",16384)
     let .Some(a) = parse_adapter(raw) else { return "Error: missing or invalid manifest" }
     if a.id != slug { return "Error: draft ID mismatch" }
+    if cmd == "encode" && (args.len() == 3 || args.len() == 4) {
+        let index = sdk_find(a,args[2])
+        if index == a.actions.len() { return "Error: expected a declared action" }
+        let input = if args.len() == 4 { args[3].clone() } else { "" }
+        let .Some(frame) = protocol_frame(a.actions[index],input) else { return "Error: invalid stream action or input" }
+        let hex = std.enc.hex_str(frame.view_of())
+        return "{\"mode\":\"offline\",\"action\":\"${args[2]}\",\"request_hex\":\"$hex\",\"bytes\":${frame.len()}}"
+    }
     let fixtures = sdk_read("${path}/fixtures.json",65536)
     if cmd == "test" && args.len() == 2 { return sdk_conform(a,fixtures) }
     if args.len() < 4 || sdk_find(a,args[2]) == a.actions.len() { return "Error: expected a declared action" }
@@ -248,7 +269,82 @@ pub fn sdk_usb_field(field: str, input: str) -> str {
     "Error: unsupported USB field"
 }
 
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct BridgeReply { value: str }
+
+// One LF-terminated frame, optionally CRLF. Fixtures exercise the same decoder as live calls.
+pub fn decode_line(op: str, frame: str) -> str {
+    if frame.len() > 4096 || !frame.ends_with("\n") { return "Error: missing or oversized line" }
+    let end = frame.len() - (if frame.ends_with("\r\n") { 2u64 } else { 1u64 })
+    let line = frame[0..end]
+    if line.is_empty() || line.contains("\r") || line.contains("\n") || line.contains("\0") {
+        return "Error: invalid line"
+    }
+    if op == "bridge.call" {
+        let .Ok(reply) = try std.json.decode<BridgeReply>(line) else { return "Error: expected a bridge value" }
+        return move reply.value
+    }
+    line.clone()
+}
+
+// All frame sizes include CR/LF when present. A batch is an ordered JSON array
+// of strings, serialized as compact text for the SDK's string fixture format.
+fn decode_stream(value: str, input: str) -> str {
+    let count = stream_count(value,16)
+    if count == 0 || input.len() > 4096 || !input.ends_with("\n") { return "Error: invalid stream" }
+    let parts = input.split("\n")
+    if parts.len() != count+1 { return "Error: wrong number of lines" }
+    let lines = Vec.new<str>()
+    for i in 0..count {
+        let line = decode_line("line.read","${parts[i]}\n")
+        if line.starts_with("Error:") { return "Error: invalid stream line" }
+        lines.push(move line)
+    }
+    std.json.encode(lines)
+}
+
 fn sdk_offline(op: str, value: str, input: str) -> str {
+    if op == "line.stream" { return decode_stream(value,input) }
+    if op == "binary.request" || op == "binary.read" {
+        let n = binary_reply_size(op,value)
+        if n == 0 || !sdk_hex(input,n*2) { return "Error: expected a complete hexadecimal reply" }
+        return std.text.ascii_lower_str(input)
+    }
+    if op == "line.read" || op == "line.request" || op == "bridge.call" { return decode_line(op,input) }
     if op == "usb.field" { return sdk_usb_field(value,input) }
     virtual_call(op,value,input)
+}
+
+@derive(std.Json)
+struct BridgeRequest { capability: str, input: str }
+
+fn request_frame(op: Operation, input: str) -> Option<str> {
+    if op.op == "bridge.call" {
+        if input.len() > 4096 { return .None }
+        let json = std.json.encode(BridgeRequest { capability: op.id.clone(), input: input.clone() })
+        if json.len() >= 4096 { return .None }
+        return .Some("$json\n")
+    }
+    if !input.is_empty() { return .None }
+    if op.op == "line.read" || op.op == "line.stream" { return .Some("") }
+    if op.op == "line.request" { return .Some("${op.value}\n") }
+    .None
+}
+
+// Never interpret agent input as raw serial commands. Only a validated fixed
+// binary.request can write a binary frame. A bridge always gets JSON.
+fn protocol_frame(op: Operation, input: str) -> Option<std.bytes.Bytes> {
+    let frame = std.bytes.Bytes.new()
+    if op.op == "binary.read" || op.op == "binary.request" {
+        if !input.is_empty() || binary_reply_size(op.op,op.value) == 0 { return .None }
+        if op.op == "binary.request" {
+            let pair = op.value.split(":")
+            if (try frame.push_hex_decoded(pair[0])).is_err() { return .None }
+        }
+    } else {
+        let .Some(line) = request_frame(op,input) else { return .None }
+        frame.push_str(line)
+    }
+    .Some(move frame)
 }

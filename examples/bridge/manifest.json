@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "id": "lamp-bridge",
+  "version": "1.0.0",
+  "name": "Lamp bridge",
+  "transport": "network",
+  "actions": [
+    {"id":"brightness.set","op":"bridge.call","value":""},
+    {"id":"brightness.read","op":"bridge.call","value":""}
+  ]
+}

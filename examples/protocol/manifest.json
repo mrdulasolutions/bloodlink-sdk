@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "id": "framed-probe",
+  "version": "1.0.0",
+  "name": "Synthetic framed probe",
+  "transport": "network",
+  "actions": [
+    {"id":"probe.start","op":"binary.request","value":"a500ff:4"},
+    {"id":"sample.stream","op":"line.stream","value":"3"},
+    {"id":"counter.read","op":"binary.read","value":"2"},
+    {"id":"probe.stop","op":"line.request","value":"STOP"}
+  ]
+}

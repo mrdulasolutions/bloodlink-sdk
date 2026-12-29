@@ -4,6 +4,8 @@
 
 Build a device adapter, test it against known inputs, and hand the same manifest to an AI agent. The SDK runs locally in Blood. You can complete the first experiment without hardware, a model account or a network connection after installation.
 
+Run `./bloodlink-sdk research "Acme Meter 42"` to prepare searches for a public product name. The SDK stays offline. Your agent uses its web tools to read vendor documentation, GitHub projects and PDF manuals. Check firmware, host compatibility, framing, units and side effects before writing fixtures. Record a source and finding for each operation with `record`.
+
 [![Checks](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml/badge.svg)](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml)
 **0.4 preview** · [Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Manifest contract](REGISTRY.md) · [Agent guide](WORKFLOW.md) · [Skill](skills/bloodlink-adapter/SKILL.md)
 
