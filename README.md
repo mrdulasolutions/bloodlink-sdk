@@ -1,9 +1,11 @@
 # BloodLink SDK
 
+[Linux downloads](https://github.com/mrdulasolutions/bloodlink-sdk/releases) · [Changelog](CHANGELOG.md)
+
 Build a device adapter, test it against known inputs, and hand the same manifest to an AI agent. The SDK runs locally in Blood. You can complete the first experiment without hardware, a model account or a network connection after installation.
 
 [![Checks](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml/badge.svg)](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml)
-**0.3 preview** · [Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Manifest contract](REGISTRY.md) · [Agent guide](WORKFLOW.md) · [Skill](skills/bloodlink-adapter/SKILL.md)
+**0.4 preview** · [Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Manifest contract](REGISTRY.md) · [Agent guide](WORKFLOW.md) · [Skill](skills/bloodlink-adapter/SKILL.md)
 
 ```console
 $ ./bloodlink-sdk run lab-sensor temperature.read 235
@@ -16,12 +18,14 @@ The example uses a simulated sensor reporting tenths of a degree. The adapter de
 
 Already using BloodLink? Run `./bloodlink sdk` in the runtime checkout in place of `./bloodlink-sdk` below. Each checkout has its own workspace. Choose one for each draft.
 
-For the standalone SDK, use Linux, Git, Make, Clang 16+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26).
+For the standalone SDK, use Linux, Git, Clang 16+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26).
 
 ```sh
 git clone https://github.com/mrdulasolutions/bloodlink-sdk.git
 cd bloodlink-sdk
-make test
+blood check
+blood test
+blood build --opt 1 -o bloodlink-sdk
 
 ./bloodlink-sdk scaffold lab-sensor
 ./bloodlink-sdk check .local/sdk/lab-sensor/manifest.json

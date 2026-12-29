@@ -17,6 +17,7 @@ test "fresh drafts pass offline tests without a device" {
         assert sdk(["scaffold","sensor-1"]).contains("manifest.json")
         assert sdk(["check",".local/sdk/sensor-1/manifest.json"]).contains("true")
         assert sdk(["test","sensor-1"]).contains("\"passed\":true")
+        assert sdk(["run","sensor-1","temperature.read","235"]).contains("\"output\":\"23.5\"")
         assert sdk(["plan","sensor-1"]).contains("research")
         assert sdk(["scaffold","sensor-1"]).starts_with("Error:")
         assert sdk(["scaffold","../sensor"]).starts_with("Error:")
@@ -64,4 +65,14 @@ test "USB fields accept eligible synthetic descriptors only" {
     assert sdk_usb_field("product","usb:CAFE:0020:1-1").starts_with("Error:")
     assert sdk_usb_field("product",sample.replace("CAFE","oops")).starts_with("Error:")
     assert sdk_usb_field("product",sample.replace("ff","xxx")).starts_with("Error:")
+}
+
+test "portable examples execute with their published fixtures" {
+    provide { std.sys.Host } {
+        for example in ["temperature", "labels", "usb"] {
+            let dir = "examples/$example"
+            let result = sdk(["test-file", "$dir/manifest.json", "$dir/fixtures.json"])
+            assert result.contains("\"passed\":true")
+        }
+    }
 }

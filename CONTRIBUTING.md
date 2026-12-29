@@ -1,6 +1,6 @@
 # Contributing to the SDK
 
-Start with [the quickstart](README.md#quickstart) and run `make test`. For a new conversion, add portable fixtures, malformed inputs and boundary cases. A new operation affects the runtime, manifest validator, catalog and agent workflow. Link any companion changes and describe compatibility with older drafts.
+Start with [the quickstart](README.md#quickstart) and run `blood test`. For a new conversion, add portable fixtures, malformed inputs and boundary cases. A new operation affects the runtime, manifest validator, catalog and agent workflow. Link any companion changes and describe compatibility with older drafts.
 
 | Repository | Review scope |
 |---|---|
