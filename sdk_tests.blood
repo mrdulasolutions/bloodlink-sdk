@@ -1,0 +1,67 @@
+namespace bloodlink
+
+test "safe operations use only declared parameters" {
+    assert virtual_call("literal","ok","payload") == "ok"
+    assert virtual_call("text.prefix","temp=","cold") == "temp=cold"
+    assert virtual_call("number.scale","10","235") == "23.5"
+    assert virtual_call("number.scale","10","-15") == "-1.5"
+    assert virtual_call("number.scale","0","2").starts_with("Error:")
+    assert virtual_call("number.scale","10","not-a-number").starts_with("Error:")
+    assert virtual_call("number.scale","10","NaN").starts_with("Error:")
+    assert virtual_call("usb.describe","","").starts_with("Error:")
+    assert virtual_call("shell","echo","").starts_with("Error:")
+}
+
+test "fresh drafts pass offline tests without a device" {
+    provide { std.sys.MemFs } {
+        assert sdk(["scaffold","sensor-1"]).contains("manifest.json")
+        assert sdk(["check",".local/sdk/sensor-1/manifest.json"]).contains("true")
+        assert sdk(["test","sensor-1"]).contains("\"passed\":true")
+        assert sdk(["plan","sensor-1"]).contains("research")
+        assert sdk(["scaffold","sensor-1"]).starts_with("Error:")
+        assert sdk(["scaffold","../sensor"]).starts_with("Error:")
+        assert sdk(["scaffold","other","--transport","invalid"]).starts_with("Error:")
+    }
+}
+
+test "test evidence follows the exact manifest, source and fixtures" {
+    provide { std.sys.MemFs } {
+        let _ = sdk(["scaffold","a"])
+        assert sdk(["record","a","missing","https://example.org","ok"]).starts_with("Error:")
+        assert sdk(["record","a","temperature.read","file:///etc/hosts","ok"]).starts_with("Error:")
+        assert sdk(["attest","a","temperature.read","no evidence"]).starts_with("Error:")
+        assert sdk(["record","a","temperature.read","https://example.org","tenths"]).contains("attest")
+        assert sdk(["attest","a","temperature.read","synthetic"]).contains("identity.read")
+        let _ = sdk(["record","a","identity.read","https://example.org","constant"])
+        assert sdk(["attest","a","identity.read","synthetic"]).contains("\"review\"")
+        assert sdk(["record","a","temperature.read","https://example.org","new data"]).contains("attest")
+        std.sys.write_text(".local/sdk/a/fixtures.json","[]")?
+        assert sdk(["test","a"]).starts_with("Error:")
+        assert sdk(["plan","a"]).contains("\"test\"")
+    }
+}
+
+test "draft invocation and portable conformance validate action identity" {
+    provide { std.sys.MemFs } {
+        let _ = sdk(["scaffold","portable"])
+        assert sdk(["run","portable","temperature.read","123"]).contains("12.3")
+        assert sdk(["run","portable","undeclared","1"]).starts_with("Error:")
+        assert sdk(["test-file",".local/sdk/portable/manifest.json",".local/sdk/portable/fixtures.json"]).contains("\"passed\":true")
+        std.sys.write_text(".local/sdk/portable/fixtures.json",r#"[{"action":"identity.read","input":"x","expected":"portable"}]"#)?
+        assert sdk(["test","portable"]).contains("every action")
+        std.sys.write_text(".local/sdk/portable/fixtures.json",r#"[{"action":"identity.read","input":"x","expected":"other"}]"#)?
+        assert sdk(["test","portable"]).contains("failed")
+    }
+}
+
+test "USB fields accept eligible synthetic descriptors only" {
+    let sample = r#"{"vendor_id":"CAFE","product_id":"0020","product":"Desk Sensor","interfaces":["03","ff"],"target":"ignored"}"#
+    assert sdk_usb_field("vendor_id",sample) == "CAFE"
+    assert sdk_usb_field("product_id",sample) == "0020"
+    assert sdk_usb_field("product",sample) == "Desk Sensor"
+    assert sdk_usb_field("interfaces",sample) == r#"["03","ff"]"#
+    assert sdk_usb_field("serial",sample).starts_with("Error:")
+    assert sdk_usb_field("product","usb:CAFE:0020:1-1").starts_with("Error:")
+    assert sdk_usb_field("product",sample.replace("CAFE","oops")).starts_with("Error:")
+    assert sdk_usb_field("product",sample.replace("ff","xxx")).starts_with("Error:")
+}

@@ -1,14 +1,7 @@
 # Security and privacy
 
-## Reporting a vulnerability
+Report issues through [GitHub private vulnerability reporting](https://github.com/mrdulasolutions/bloodlink-sdk/security/advisories/new). Include a commit and minimal sanitized reproduction. Never attach credentials, device addresses, raw recordings or personal logs.
 
-Use [GitHub private vulnerability reporting](https://github.com/mrdulasolutions/bloodlink-sdk/security/advisories/new) for this repository. Include the affected commit, environment, a minimal sanitized reproduction and the impact. Avoid public issues for undisclosed vulnerabilities. Never submit credentials, device addresses, raw recordings or access grants.
+Use a trusted checkout. Build scripts and Blood sources are executable. The SDK evaluates bounded declarative transformations without loading external drivers. It does not automatically fetch research links, grant device access or publish drafts. Any process with your filesystem permissions can alter local drafts and review notes. Do not use local attestations to establish authorship or device identity.
 
-## Trust boundaries
-
-- Use a trusted checkout. SDK drafts and tests contain executable Python. Review them before running them.
-- Treat device names, research notes and community metadata as untrusted input. Verify an index digest against an independently trusted value. A hash alone does not identify the author.
-- A BLE address selects a peripheral. It does not prove its identity. The runtime validates service characteristics before sending a telemetry request.
-- MCP clients share the project's grant. An agent with shell access runs as the local user and can bypass application-level controls. Scope access to a trusted operating-system account.
-- The device workflow keeps local snapshots and research in .local. Revocation prevents further authorized reads through the runtime, while saved data remains on disk. An agent may forward tool results to its provider.
-- Review public manifest fields, author identity and PR text before submission. Report which capabilities are documented, tested offline and verified on hardware separately.
+Review manifest values before sharing. Avoid credentials and personal information in labels, fixtures, URLs and notes. Keep the ignored `.local` directory private. Verify live permission handling in the runtime before adding a physical integration.

@@ -1,0 +1,1 @@
+Use Blood 0.0.26. Run `blood check` and `blood test` after changing Blood code, then `make test` for portable examples. Keep the public evaluator compatible with the runtime and the registry validator. Read [the adapter workflow](skills/bloodlink-adapter/SKILL.md) before developing a draft.

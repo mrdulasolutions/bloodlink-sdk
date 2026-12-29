@@ -1,0 +1,14 @@
+namespace bloodlink
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let output = sdk(args.view_of())
+        if output.starts_with("Error:") {
+            std.sys.Stdio.eprintln(output)
+            return 1
+        }
+        std.sys.Stdio.write_out("${output}\n")?
+        0
+    }
+}

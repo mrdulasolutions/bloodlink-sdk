@@ -1,0 +1,5 @@
+[
+  {"action":"label.format","input":"21","expected":"Shelf 21"},
+  {"action":"label.format","input":"02","expected":"Shelf 02"},
+  {"action":"zone.read","input":"","expected":"B"}
+]

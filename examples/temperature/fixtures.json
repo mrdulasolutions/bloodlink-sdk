@@ -1,0 +1,5 @@
+[
+  {"action":"temperature.read","input":"235","expected":"23.5"},
+  {"action":"temperature.read","input":"-15","expected":"-1.5"},
+  {"action":"unit.read","input":"","expected":"Celsius"}
+]

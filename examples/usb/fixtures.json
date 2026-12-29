@@ -1,0 +1,12 @@
+[
+  {
+    "action": "model.read",
+    "input": "{\"vendor_id\":\"CAFE\",\"product_id\":\"0020\",\"product\":\"Desk Sensor\",\"interfaces\":[\"03\",\"ff\"]}",
+    "expected": "Desk Sensor"
+  },
+  {
+    "action": "vendor.read",
+    "input": "{\"vendor_id\":\"CAFE\",\"product_id\":\"0020\",\"product\":\"Desk Sensor\",\"interfaces\":[\"03\",\"ff\"]}",
+    "expected": "CAFE"
+  }
+]

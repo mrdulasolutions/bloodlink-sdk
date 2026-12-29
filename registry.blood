@@ -1,0 +1,253 @@
+namespace bloodlink
+
+/// Manifest schema v2. Each action selects a finite operation; no package-supplied code runs.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Operation {
+    pub id: str,
+    pub op: str,
+    pub value: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Adapter {
+    pub schema: u64,
+    pub id: str,
+    pub version: str,
+    pub name: str,
+    pub transport: str,
+    pub actions: std.Vec<Operation>,
+}
+
+fn registry_identifier(id: str, dotted: bool) -> bool {
+    if id.is_empty() || id.len() > 63 || id.byte(0) < 97 || id.byte(0) > 122 { return false }
+    for c in id.chars() {
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 { continue }
+        if dotted && (c == 46 || c == 95) { continue }
+        return false
+    }
+    true
+}
+
+pub fn valid_adapter_id(id: str) -> bool {
+    id != "index" && registry_identifier(id, false)
+}
+
+fn registry_decimal(v: str, limit: u64) -> bool {
+    if v.is_empty() || v.len() > limit || (v.len() > 1 && v.starts_with("0")) { return false }
+    for c in v.chars() {
+        if c < 48 || c > 57 { return false }
+    }
+    true
+}
+
+fn registry_operation(a: Adapter, action: Operation) -> bool {
+    if !registry_identifier(action.id, true) || action.value.len() > 1024 { return false }
+    if action.op == "literal" || action.op == "text.prefix" { return true }
+    if action.op == "number.scale" {
+        return action.value == "1000000000" || (action.value != "0" && registry_decimal(action.value, 9))
+    }
+    if action.op == "usb.field" {
+        return a.transport == "usb" && (action.value == "vendor_id" || action.value == "product_id" ||
+            action.value == "product" || action.value == "interfaces")
+    }
+    if !action.value.is_empty() { return false }
+    if a.id == "linux-usb" && a.transport == "usb" { return action.op == "usb.describe" }
+    a.id == "mentra-live" && a.transport == "ble" &&
+        (action.op == "ble.battery" || action.op == "ble.status" || action.op == "ble.inspect")
+}
+
+pub fn valid_adapter(a: Adapter) -> bool {
+    if a.schema != 2 || !valid_adapter_id(a.id) || a.name.trim().is_empty() || a.name.len() > 80 { return false }
+    for c in a.name.chars() {
+        if c < 32 || c > 126 || c == 34 || c == 92 { return false }
+    }
+    let v = a.version.split(".")
+    if v.len() != 3 { return false }
+    for part in v { if !registry_decimal(part, 7) { return false } }
+    let t = a.transport
+    if t != "virtual" && t != "usb" && t != "serial" && t != "network" && t != "ble" { return false }
+    if a.actions.is_empty() || a.actions.len() > 64 { return false }
+    let seen = std.Set.new<str>()
+    for action in a.actions {
+        if !registry_operation(a, action) || !seen.insert(action.id.clone()) { return false }
+    }
+    true
+}
+
+pub fn parse_adapter(raw: str) -> std.Option<Adapter> {
+    if raw.len() > 16384 { return .None }
+    let parsed: std.Option<Adapter> = try std.json.decode<Adapter>(raw)
+    let .Some(a) = move parsed else { return .None }
+    if !valid_adapter(a) { return .None }
+    .Some(move a)
+}
+
+pub fn registry_digest(raw: str) -> str {
+    std.enc.hex_32(std.crypto.sha256(std.bytes.of_str(raw)))
+}
+
+fn registry_text(path: str, limit: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(path)? { return "" }
+    let meta = std.sys.Fs.stat(path)?
+    if meta.kind != .File || meta.len > limit { return "" }
+    let raw = std.sys.Fs.read_text(path)?
+    if raw.len() > limit { return "" }
+    move raw
+}
+
+fn registry_index(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(dir)? || std.sys.Fs.stat(dir)?.kind != .Dir { return "" }
+    let names = std.Vec.new<str>()
+    for item in std.sys.Fs.list(dir)? {
+        if item.kind != .File { return "" }
+        if item.name == "index.json" { continue }
+        if !item.name.ends_with(".json") || names.len() >= 512 { return "" }
+        names.push(item.name[0..item.name.len()-5].clone())
+    }
+    if names.is_empty() { return "" }
+    names.sort()
+    let rows = std.Vec.new<str>()
+    for id in names {
+        if !valid_adapter_id(id) { return "" }
+        let raw = registry_text("$dir/$id.json", 16384)?
+        let .Some(a) = parse_adapter(raw) else { return "" }
+        if a.id != id { return "" }
+        rows.push("\"${id}\":\"${registry_digest(raw)}\"")
+    }
+    let body = std.text.join(rows, ",")
+    "{${body}}"
+}
+
+pub fn catalog_valid(dir: str, pin: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let index = registry_text("$dir/index.json", 262144)?
+    !index.is_empty() && registry_digest(index) == pin && registry_index(dir)? == index
+}
+
+pub fn rebuild_index(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let index = registry_index(dir)?
+    if index.is_empty() { return "Error: invalid catalog, check filenames and schema" }
+    std.sys.write_text("$dir/index.json", index)?
+    registry_digest(index)
+}
+
+fn bundled_adapter(id: str) -> bool {
+    id == "mentra-live" || id == "demo-sensor" || id == "linux-usb"
+}
+
+fn registered_bytes(id: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !valid_adapter_id(id) { return "" }
+    if bundled_adapter(id) { return registry_text("catalog/${id}.json", 16384)? }
+    let raw = registry_text(".local/registry/${id}.json", 16384)?
+    if raw.is_empty() || registry_digest(raw) != registry_text(".local/registry/${id}.sha256",64)? { return "" }
+    move raw
+}
+
+pub fn load_adapter(id: str) -> std.Option<Adapter> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let .Some(a) = parse_adapter(registered_bytes(id)?) else { return .None }
+    if a.id != id { return .None }
+    .Some(move a)
+}
+
+pub fn list_adapters() -> std.Vec<Adapter> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let items = std.Vec.new<Adapter>()
+    let ids = std.Vec.new<str>()
+    for key in ["demo-sensor","linux-usb","mentra-live"] { ids.push(key.clone()) }
+    if std.sys.Fs.exists(".local/registry")? {
+        for item in std.sys.Fs.list(".local/registry")? {
+            if !item.name.ends_with(".json") { continue }
+            let key = item.name[0..item.name.len()-5].clone()
+            if valid_adapter_id(key) && !bundled_adapter(key) { ids.push(move key) }
+        }
+    }
+    ids.sort()
+    for id in ids {
+        let .Some(a) = load_adapter(id)? else { continue }
+        items.push(move a)
+    }
+    move items
+}
+
+fn install_definition(raw: str, pin: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let digest = registry_digest(raw)
+    if !pin.is_empty() && digest != pin { return "Error: manifest SHA-256 mismatch" }
+    let .Some(a) = parse_adapter(raw) else { return "Error: expected a valid v2 manifest" }
+    let path = ".local/registry/${a.id}"
+    if bundled_adapter(a.id) || std.sys.Fs.exists("${path}.json")? {
+        if raw != registered_bytes(a.id)? { return "Error: cannot overwrite a bundled or installed definition" }
+        return std.json.encode(a)
+    }
+    if list_adapters()?.len() >= 512 { return "Error: registry full" }
+    std.sys.Fs.make_dir_all(".local/registry")?
+    std.sys.write_text("${path}.sha256",digest)?
+    std.sys.write_text("${path}.json",raw)?
+    std.json.encode(a)
+}
+
+fn active_catalog() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.exists(".local/catalog")? {
+        let pin = registry_text(".local/catalog.sha256",128)?.trim()
+        if !catalog_valid(".local/catalog",pin)? { return "" }
+        return ".local/catalog"
+    }
+    let index = registry_text("catalog/index.json",262144)?
+    if !catalog_valid("catalog",registry_digest(index))? { return "" }
+    "catalog"
+}
+
+pub fn registry_command(args: std.Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if args.is_empty() || (args.len() == 1 && args[0] == "list") { return std.json.encode(list_adapters()?) }
+    let op = args[0]
+    if op == "--help" || op == "help" {
+        return "list | search [TERM] | show ID | inspect FILE | install ID | install FILE.json [SHA256] | verify ID | export ID FILE | index [DIR] | check [DIR [SHA256]]"
+    }
+    if (op == "index" || op == "check") && args.len() <= 3 {
+        let dir = if args.len() >= 2 { args[1].clone() } else { "catalog" }
+        if op == "index" && args.len() <= 2 { return rebuild_index(dir)? }
+        let pin = if args.len() == 3 { args[2].clone() } else { registry_digest(registry_text("$dir/index.json",262144)?) }
+        if !catalog_valid(dir,pin)? { return "Error: catalog mismatch or invalid index" }
+        return move pin
+    }
+    if op == "search" && args.len() <= 2 {
+        let dir = active_catalog()?
+        if dir.is_empty() { return "Error: catalog integrity check failed" }
+        let matches = std.Vec.new<Adapter>()
+        for item in std.sys.Fs.list(dir)? {
+            if item.name == "index.json" { continue }
+            let raw = registry_text("$dir/${item.name}",16384)?
+            let .Some(a) = parse_adapter(raw) else { return "Error: invalid record" }
+            if args.len() == 1 || std.json.encode(a).contains(args[1]) { matches.push(move a) }
+        }
+        return std.json.encode(matches)
+    }
+    if args.len() == 2 && op == "inspect" {
+        let raw = registry_text(args[1],16384)?
+        if parse_adapter(raw).is_none() { return "Error: invalid v2 manifest" }
+        return "{\"sha256\":\"${registry_digest(raw)}\",\"manifest\":$raw}"
+    }
+    if op == "install" && (args.len() == 2 || args.len() == 3) {
+        let key = args[1]
+        if key.ends_with(".json") || args.len() == 3 {
+            let pin = if args.len() == 3 { args[2].clone() } else { "" }
+            if args.len() == 3 && pin.len() != 64 { return "Error: expected 64-character digest" }
+            return install_definition(registry_text(key,16384)?,pin)?
+        }
+        if !valid_adapter_id(key) { return "Error: invalid id" }
+        let dir = active_catalog()?
+        if dir.is_empty() { return "Error: catalog integrity check failed" }
+        return install_definition(registry_text("$dir/${key}.json",16384)?,"")?
+    }
+    if ((op == "show" || op == "verify") && args.len() == 2) || (op == "export" && args.len() == 3) {
+        let raw = registered_bytes(args[1])?
+        let .Some(a) = parse_adapter(raw) else { return "Error: unknown adapter or digest mismatch" }
+        if a.id != args[1] { return "Error: id mismatch" }
+        if op == "show" { return std.json.encode(a) }
+        if op == "export" {
+            if std.sys.Fs.exists(args[2])? { return "Error: destination exists" }
+            std.sys.write_text(args[2],raw)?
+        }
+        return registry_digest(raw)
+    }
+    "Error: unknown registry command. See --help"
+}

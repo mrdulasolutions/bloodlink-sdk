@@ -1,67 +1,40 @@
-# BloodLink adapter catalogs
+# Adapter contract v2
 
-A catalog tracks device descriptions and declared actions. The runtime grants no permissions or executable handlers when you import metadata. Running a new hardware driver still requires implementation, review and tests. An installed community record never replaces the bundled Mentra Live handler.
+[SDK](README.md) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Runtime](https://github.com/mrdulasolutions/bloodlink)
 
-## Unified CLI
-
-From the [runtime checkout](https://github.com/mrdulasolutions/bloodlink), use `./bloodlink registry` wherever the examples below say `python registry.py`. The top-level shortcuts work from that same checkout.
-
-| Command | Effect |
-|---|---|
-| `./bloodlink search mentra` | Search the active verified snapshot offline |
-| `./bloodlink install mentra-live` | Return the bundled record or install a new community ID as metadata |
-| `./bloodlink update` | Fetch the preview's pinned Git revision and verify the index and every manifest before switching the local selection |
-| `./bloodlink update --revision COMMIT --sha256 DIGEST` | Select another reviewed snapshot using a full 40-character Git revision and the 64-character index digest |
-| `./bloodlink publish FILE` | Validate a new manifest and preview it locally |
-| `./bloodlink publish FILE --submit` | Use Git and the authenticated GitHub CLI to fork if needed, push a new branch and open a pull request on the registry |
-
-For submission, configure your Git author identity and GitHub HTTPS credentials. Check `gh auth status` first. The branch contains only the manifest and rebuilt index. Git author information is public too. The command handles new IDs. Changes to existing IDs go through manual review. A failed PR creation after a successful push may leave a branch on GitHub.
-
-## Local inventory
-
-Run from the project root. The registry uses only Python's standard library.
-
-```sh
-python registry.py list
-python registry.py show mentra-live
-python registry.py export mentra-live /tmp/mentra-live.json
-python registry.py inspect /tmp/mentra-live.json
-```
-
-The export preserves the original bytes and prints the SHA-256 digest. Use a fresh destination. Local records and their pins live under `.local/registry` by default. Set `BLOODLINK_REGISTRY` to a private directory to share records between worktrees. Treat that directory as trusted. Anyone able to edit both a file and its local pin can replace them.
-
-## Exchange a community catalog
-
-Prepare an empty directory containing one `<id>.json` file per reviewed manifest. To try this offline, create a sample record and publish a local index.
-
-```sh
-bundle=$(mktemp -d)
-cat > "$bundle/example.json" <<'JSON'
-{
-  "schema": 1,
-  "id": "example",
-  "version": "0.1.0",
-  "name": "Example",
-  "transport": "ble",
-  "actions": ["devices", "inspect"]
-}
-JSON
-python registry.py index "$bundle"
-```
-
-Index creation validates each file and prints the index digest. Distribute the directory as a snapshot and provide the digest through a separate trusted channel. Use a fresh directory per release. The offline commands below use files only.
-
-As a recipient, inspect a snapshot using the trusted index digest. Review the record before importing it. For a local demonstration use the digest printed above.
-
-```sh
-pin='replace-with-trusted-index-sha256'
-python registry.py search "$bundle" --sha256 "$pin" --query example
-python registry.py import "$bundle" example --sha256 "$pin"
-python registry.py show example
-```
-
-For a single manifest, run `python registry.py install FILE --sha256 HASH` with the trusted **file** digest. Pinning checks the exact bytes, including whitespace. A digest supplied alongside untrusted files does not verify authorship. Each locally installed ID accepts one immutable version. Reinstalling identical bytes is harmless. Review upgrades in a separate registry directory before switching.
+The distribution unit is a single UTF-8 JSON manifest. Public manifests contain declarative operations. They cannot specify an executable, a filesystem target or a command to run. Operations requiring access to physical hardware are reserved for reviewed built-in handlers.
 
 ## Format and limits
 
-See [the bundled record](catalog/mentra-live.json). Every field is required. IDs use lowercase letters, digits and hyphens, starting with a letter. Versions use major.minor.patch. Transport is one of `ble`, `usb`, `serial`, or `network`. Each of the 1–64 action labels starts with a lowercase letter and may also contain lowercase letters, digits, dots, underscores and hyphens. No extra fields or duplicate keys are accepted. The file limits are 16 KiB per adapter, 256 KiB per index and 512 records per registry. Community labels are untrusted metadata even after a digest check.
+See the [temperature example](examples/temperature/manifest.json) and [editor schema](schemas/manifest.schema.json). The [Blood validator](registry.blood) checks byte bounds and semantic restrictions beyond the editor schema. Unknown fields are rejected.
+
+| Field | Rule |
+|---|---|
+| `schema` | Integer `2` |
+| `id` | Lowercase ASCII letter followed by lowercase letters, digits or hyphens. At most 63 bytes. The ID `index` is reserved |
+| `version` | Three dot-separated decimal numbers, each one to seven digits with no redundant leading zeros |
+| `name` | Nonblank printable ASCII, up to 80 bytes. No double quote or backslash |
+| `transport` | `virtual`, `usb`, `ble`, `serial` or `network`. A label alone grants no transport access |
+| `actions` | 1–64 records with unique IDs. Each contains exactly `id`, `op` and `value` |
+
+Each action ID follows the adapter grammar and also permits dots and underscores after its initial letter. Values are strings up to 1,024 UTF-8 bytes. The entire manifest is limited to 16 KiB.
+
+- `number.scale` divides a finite numeric input by a positive decimal integer from 1 to 1,000,000,000. The evaluator uses floating point. Use the returned string when checking exact precision.
+- `text.prefix` joins the configured prefix and the input.
+- `literal` returns the configured value without using the input.
+
+Keep expected outputs free of the reserved `Error:` prefix. Virtual evaluation accepts inputs up to 4,096 bytes. Expressions requiring code execution or raw hardware operations need a separate reviewed implementation.
+
+## USB descriptor fields
+
+Use transport `usb` and operation `usb.field` to select one kernel-provided property by name. The supported values are `vendor_id`, `product_id`, `product` and `interfaces`. The first two are four hex digits, the third is a product label, and the last returns a JSON array of two-digit interface classes. See the [USB adapter](examples/usb/manifest.json) and [synthetic cases](examples/usb/fixtures.json).
+
+The SDK expects its input string to contain a JSON object with all four fields. It never contacts a physical device. In the runtime an owner must approve a matching hardware selector before a live device read. Do not use synthetic output to infer a physical connection. Serial numbers, endpoints, arbitrary paths and raw writes are outside this operation.
+
+## Fixtures
+
+Each [fixture file](examples/temperature/fixtures.json) contains an array of 1–256 cases within 64 KiB. Each case contains exactly three strings, `action`, `input` and `expected`. Every declared action must have coverage. Comparisons use exact output text. The suite stops at the first invalid result.
+
+## Distribution
+
+Review the manifest in the [runtime](https://github.com/mrdulasolutions/bloodlink) and run offline and authorized live checks separately. For a pull request to the [community registry](https://github.com/mrdulasolutions/bloodlink-registry), include the reviewed public manifest, updated index and sanitized test evidence. Keep workspace notes and local proof files private. A review statement never enables new hardware operations.

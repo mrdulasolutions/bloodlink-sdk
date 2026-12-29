@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "id": "demo-sensor",
+  "version": "0.3.0",
+  "name": "Virtual temperature sensor",
+  "transport": "virtual",
+  "actions": [
+    {"id":"temperature.read","op":"number.scale","value":"10"},
+    {"id":"unit.read","op":"literal","value":"Celsius"}
+  ]
+}

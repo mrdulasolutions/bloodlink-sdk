@@ -1,68 +1,106 @@
 # BloodLink SDK
 
-Build a device adapter from a protocol reference and a handful of test messages. The SDK keeps research, decoder code and test evidence together so reviewers can see exactly what a draft supports.
+Build a device adapter, test it against known inputs, and hand the same manifest to an AI agent. The SDK runs locally in Blood. You can complete the first experiment without hardware, a model account or a network connection after installation.
 
 [![Checks](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml/badge.svg)](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml)
-[Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Workflow](WORKFLOW.md) · [Example](examples/mentra-events) · [Contribute](CONTRIBUTING.md)
+**0.3 preview** · [Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Manifest contract](REGISTRY.md) · [Agent guide](WORKFLOW.md) · [Skill](skills/bloodlink-adapter/SKILL.md)
 
-## Choose your entry point
+```console
+$ ./bloodlink-sdk run lab-sensor temperature.read 235
+{"adapter":"lab-sensor","action":"temperature.read","mode":"offline","output":"23.5"}
+```
 
-| If you have… | Run |
-|---|---|
-| A built [BloodLink checkout](https://github.com/mrdulasolutions/bloodlink#quickstart) | `./bloodlink sdk --help` there. All SDK subcommands below use the same arguments |
-| Python 3.11+ on Linux | Use the standalone commands below. No glasses, Bluetooth service or Blood compiler required |
+The example uses a simulated sensor reporting tenths of a degree. The adapter declares the conversion. The SDK and runtime share the operation evaluator so the same input has the same meaning in both tools.
 
-Each checkout keeps its own private `.local/sdk/` workspace. Choose one for a given draft.
+## Quickstart
 
-## Try a decoder
+Already using BloodLink? Run `./bloodlink sdk` in the runtime checkout in place of `./bloodlink-sdk` below. Each checkout has its own workspace. Choose one for each draft.
+
+For the standalone SDK, use Linux, Git, Make, Clang 16+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26).
 
 ```sh
 git clone https://github.com/mrdulasolutions/bloodlink-sdk.git
 cd bloodlink-sdk
-python3 -m unittest
-python3 -m unittest discover -s examples/mentra-events
-PYTHONPATH=examples/mentra-events python3 - <<'PY'
-from driver import decode
-print(decode("button.events", b'{"type":"button_press","buttonId":"primary","pressType":"long"}'))
-PY
+make test
+
+./bloodlink-sdk scaffold lab-sensor
+./bloodlink-sdk check .local/sdk/lab-sensor/manifest.json
+./bloodlink-sdk test lab-sensor
+./bloodlink-sdk run lab-sensor temperature.read 235
+./bloodlink-sdk plan lab-sensor
 ```
 
-Expected output
+Expect two declared actions, three passing fixtures and a research task. If the ID already exists, run `test` against that draft or choose another ID. The SDK preserves existing files.
 
-```text
-{'buttonId': 'primary', 'pressType': 'long'}
+## From raw input to a callable action
+
+A manifest describes the whole adapter. This one formats a shelf number.
+
+```json
+{
+  "schema": 2,
+  "id": "my-shelf",
+  "version": "0.1.0",
+  "name": "Shelf label",
+  "transport": "virtual",
+  "actions": [
+    {"id": "label.format", "op": "text.prefix", "value": "Shelf "}
+  ]
+}
 ```
 
-The [example driver](examples/mentra-events/driver.py) accepts synthetic JSON event bytes. Its [fixtures](examples/mentra-events/test_button_events.py) exercise malformed payloads, size limits and defaults. The example makes no connection to a live device.
+The caller uses `label.format`. The operation `text.prefix` defines how to compute its result. You can publish a new action using an existing operation without changing the runtime. A new wire protocol requires a reviewed transport implementation.
 
-## Start your own adapter
+| Operation | Configuration | Example |
+|---|---|---|
+| `number.scale` | Positive integer divisor | `235` divided by `10` returns `23.5` |
+| `text.prefix` | Text to prepend | `02` becomes `Shelf 02` |
+| `literal` | Constant output | A unit query returns `Celsius` |
+
+[Temperature](examples/temperature) and [label](examples/labels) fixtures exercise virtual operations. The [USB inventory example](examples/usb) uses a real device operation against a synthetic kernel descriptor. This lets you test a hardware adapter on a machine with no attached peripherals.
 
 ```sh
-python3 workflow.py scaffold demo-sensor --transport ble
-python3 -m unittest discover -s .local/sdk/demo-sensor
+./bloodlink-sdk test-file examples/labels/manifest.json examples/labels/fixtures.json
+./bloodlink-sdk test-file examples/usb/manifest.json examples/usb/fixtures.json
 ```
 
-A new ID creates three files. Existing drafts are preserved. Choose `ble`, `usb`, `serial` or `network` to describe the intended transport. Only Mentra Live over BLE has a bundled live runtime handler today.
+A passing fixture demonstrates an offline transformation. It cannot establish that a physical sensor emitted the input or that a command reached a peripheral.
 
-| File | What to review |
+## Hand off to the runtime
+
+Run these in a built [runtime checkout](https://github.com/mrdulasolutions/bloodlink). Replace the example path if your draft is elsewhere.
+
+```sh
+./bloodlink install ../bloodlink-sdk/.local/sdk/lab-sensor/manifest.json
+./bloodlink invoke lab-sensor temperature.read 235
+./bloodlink verify lab-sensor temperature.read 235 23.5
+```
+
+The runtime can now expose the installed action through its agent interface. Review the [registry procedure](REGISTRY.md) before submitting a public manifest. Keep raw readings, hardware identifiers and private notes out of pull requests.
+
+## Command reference
+
+| After `./bloodlink-sdk` | Purpose |
 |---|---|
-| `manifest.json` | Public ID, name, version, transport and supported operations |
-| `driver.py` | Pure byte decoders registered in `DECODERS`. Return a nonempty JSON-compatible object |
-| `test_driver.py` | Contract test for unknown operations. Add a separate capability fixture before claiming support |
+| `scaffold ID [--transport TYPE]` | Create a new private draft with two example actions and fixtures |
+| `check FILE` | Validate a schema 2 manifest |
+| `test ID` | Compare every declared action to at least one expected output |
+| `test-file MANIFEST FIXTURES` | Check a separate pair of files without creating a workspace |
+| `run ID ACTION INPUT` | Evaluate a virtual operation or read a field from synthetic USB descriptor JSON |
+| `record ID ACTION HTTPS_URL FINDING` | Save a research note locally |
+| `attest ID ACTION SUMMARY` | Rerun all fixtures and record a review statement |
+| `plan ID` | Identify the next task for a coding agent |
 
-## Develop and verify
+Commands produce JSON on success. Help is plain text. Invalid operations return a nonzero exit code and a diagnostic on stderr.
 
-1. **Research.** Record a manufacturer reference and a precise finding with `record`. Keep serial numbers and recordings out of notes.
-2. **Implement.** Add a decoder and a test named for the capability. For `temperature.read`, use `test_temperature_read.py`. Test valid, truncated and unexpected data.
-3. **Test.** Run the draft suite. Use `attest` to record the result after reviewing it. Editing the driver, fixture or source note invalidates that attestation.
-4. **Review.** Use `plan` with a saved profile to identify the next task. A passing offline fixture leaves hardware behavior unverified.
-5. **Contribute.** Submit public metadata to the [registry](https://github.com/mrdulasolutions/bloodlink-registry#submit-an-adapter). Submit reviewed device integration separately to the [runtime](https://github.com/mrdulasolutions/bloodlink/blob/main/CONTRIBUTING.md).
+## Inside the project
 
-| Command after `python3 workflow.py` | Inputs |
+| Path | Role |
 |---|---|
-| `scaffold` | `ID --transport ble` |
-| `record` | `ID CAPABILITY HTTPS_SOURCE "finding"` |
-| `attest` | `ID CAPABILITY "offline test summary"` |
-| `plan` | `PROFILE.json` |
+| [sdk.blood](sdk.blood) | Operation evaluation, scaffolding, tests and planning |
+| [registry.blood](registry.blood) | Shared manifest validation from the registry |
+| [sdk_tests.blood](sdk_tests.blood) | In-memory tests for input rejection, coverage and evidence invalidation |
+| [schemas](schemas) | Editor schemas for [manifests](schemas/manifest.schema.json) and [fixtures](schemas/fixtures.schema.json) |
+| [WORKFLOW.md](WORKFLOW.md) | Agent integration and evidence lifecycle |
 
-See [the walkthrough](WORKFLOW.md) for command examples and the profile format. If a task stays in review, check whether any attested files changed. If the planner asks for research, confirm the adapter ID and workspace match. Read [security guidance](SECURITY.md) before running third-party drafts.
+Moving from the earlier draft format? Preserve the old directory, start a new schema 2 draft and map each old label to a supported operation. Old source scripts are never imported. See [contributing](CONTRIBUTING.md) and [security](SECURITY.md).

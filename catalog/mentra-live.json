@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "id": "mentra-live",
-  "version": "0.1.0",
-  "name": "Mentra Live",
-  "transport": "ble",
-  "actions": ["devices", "inspect", "mentra", "status"]
-}

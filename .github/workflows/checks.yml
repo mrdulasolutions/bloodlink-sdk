@@ -10,10 +10,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - run: python -m unittest
-      - run: python -m unittest discover -s examples/mentra-events
-      - run: python workflow.py scaffold demo-sensor --transport ble
-      - run: python -m unittest discover -s .local/sdk/demo-sensor
+      - name: Install the pinned Blood compiler
+        run: |
+          curl --fail --location --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          cd "$RUNNER_TEMP"
+          echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  blood.tar.gz" | sha256sum -c -
+          mkdir compiler
+          tar xzf blood.tar.gz -C compiler
+          dirname "$(find "$PWD/compiler" -name blood -type f -print -quit)" >> "$GITHUB_PATH"
+      - name: Check contracts and run offline fixtures
+        run: |
+          make test
+          ./bloodlink-sdk scaffold ci-sensor
+          ./bloodlink-sdk test ci-sensor
+          ./bloodlink-sdk run ci-sensor temperature.read 235 | grep -F '"output":"23.5"'

@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "id": "desk-inventory",
+  "name": "USB product inventory",
+  "version": "0.1.0",
+  "transport": "usb",
+  "actions": [
+    {"id":"model.read","op":"usb.field","value":"product"},
+    {"id":"vendor.read","op":"usb.field","value":"vendor_id"}
+  ]
+}

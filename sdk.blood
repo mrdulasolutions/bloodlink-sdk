@@ -1,0 +1,254 @@
+namespace bloodlink
+
+/// A small evaluator shared by conformance tests and the runtime. No dynamic code.
+pub fn virtual_call(op: str, value: str, input: str) -> str {
+    if input.len() > 4096 || value.len() > 1024 { return "Error: operation input exceeds its limit" }
+    if op == "literal" { return value.clone() }
+    if op == "text.prefix" { return "${value}${input}" }
+    if op != "number.scale" { return "Error: unsupported virtual operation" }
+    let .Ok(n) = try std.num.parse_f64(input) else { return "Error: expected numeric input" }
+    for c in value.chars() {
+        if c < 48 || c > 57 { return "Error: expected a decimal divisor" }
+    }
+    let d: u64 = std.num.parse_u64(value) ?? 0
+    if !std.f64.is_finite(n) || d == 0 || d > 1000000000 {
+        return "Error: expected a finite number and divisor in 1..1000000000"
+    }
+    std.text.show(n / d.to_f64())
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SdkFixture {
+    action: str
+    input: str
+    expected: str
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SdkNote {
+    source: str
+    finding: str
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SdkProof {
+    manifest: str
+    fixtures: str
+    note: str
+    summary: str
+}
+
+fn sdk_read(path: str, limit: u64) -> str needs { std.sys.Fs } {
+    let .Ok(raw) = try std.sys.Fs.read_regular_bounded_nofollow(path, limit) else { return "" }
+    raw.to_str() ?? ""
+}
+
+fn sdk_write(path: str, data: str) -> bool needs { std.sys.Fs } {
+    (try std.sys.Fs.write(path, std.bytes.of_str(data))).is_ok()
+}
+
+fn sdk_dir(path: str, create: bool) -> bool needs { std.sys.Fs } {
+    if create && !(std.sys.Fs.exists(path) ?? true) {
+        if (try std.sys.Fs.create_dir_mode(path, 448)).is_err() { return false }
+    }
+    let .Ok(info) = try std.sys.Fs.stat(path) else { return false }
+    info.kind is .Dir
+}
+
+fn sdk_scaffold(slug: str, transport: str) -> str needs { std.sys.Fs } {
+    let path = ".local/sdk/${slug}"
+    let transport_json = std.json.encode(transport)
+    let raw = "{\"schema\":2,\"id\":\"${slug}\",\"version\":\"0.1.0\",\"name\":\"${slug}\",\"transport\":${transport_json},\"actions\":[{\"id\":\"temperature.read\",\"op\":\"number.scale\",\"value\":\"10\"},{\"id\":\"identity.read\",\"op\":\"literal\",\"value\":\"${slug}\"}]}"
+    if parse_adapter(raw).is_none() { return "Error: invalid transport, ID or reserved adapter" }
+    let fixtures = "[{\"action\":\"temperature.read\",\"input\":\"235\",\"expected\":\"23.5\"},{\"action\":\"temperature.read\",\"input\":\"-15\",\"expected\":\"-1.5\"},{\"action\":\"identity.read\",\"input\":\"\",\"expected\":\"${slug}\"}]"
+    if !sdk_dir(".local",true) || !sdk_dir(".local/sdk",true) ||
+        (try std.sys.Fs.create_dir_mode(path,448)).is_err() {
+        return "Error: draft already exists or directory unavailable"
+    }
+    if !sdk_write("${path}/manifest.json", std.json.format_pretty(raw) ?? raw.clone()) ||
+       !sdk_write("${path}/fixtures.json", std.json.format_pretty(fixtures) ?? fixtures.clone()) {
+        return "Error: could not write draft files"
+    }
+    "{\"draft\":\"${path}\",\"manifest\":\"${path}/manifest.json\",\"next\":\"test ${slug}\"}"
+}
+
+fn sdk_find(a: Adapter, id: str) -> u64 {
+    for i in 0..a.actions.len() {
+        if a.actions[i].id == id { return i }
+    }
+    a.actions.len()
+}
+
+fn sdk_conform(a: Adapter, raw: str) -> str {
+    let .Ok(rows) = try std.json.decode<std.Vec<SdkFixture>>(raw) else {
+        return "Error: expected fixtures.json array of action, input, expected"
+    }
+    if rows.is_empty() || rows.len() > 256 { return "Error: expected 1..256 fixtures" }
+    let covered = std.Set.new<str>()
+    for row in rows {
+        let index = sdk_find(a,row.action)
+        if index == a.actions.len() { return "Error: undeclared fixture action" }
+        let op = a.actions[index].op
+        let actual = sdk_offline(op, a.actions[index].value, row.input)
+        if actual.starts_with("Error:") || actual != row.expected {
+            return "Error: fixture failed for ${row.action}"
+        }
+        let _ = covered.insert(row.action.clone())
+    }
+    if covered.len() != a.actions.len() { return "Error: every action needs a passing fixture" }
+    "{\"passed\":true,\"mode\":\"offline\",\"actions\":${covered.len()},\"fixtures\":${rows.len()}}"
+}
+
+fn sdk_step(slug: str, stage: str, action: str, task: str) -> str {
+    let id = std.json.encode(slug)
+    let detail = std.json.encode(task)
+    "{\"adapter\":${id},\"stage\":\"${stage}\",\"action\":\"${action}\",\"task\":${detail},\"live_allowed\":false}"
+}
+
+fn sdk_plan(a: Adapter, manifest: str, fixtures: str) -> str needs { std.sys.Fs } {
+    let slug = a.id
+    let path = ".local/sdk/${slug}"
+    let check = sdk_conform(a,fixtures)
+    if check.starts_with("Error:") { return sdk_step(slug,"test","",check) }
+    for op in a.actions {
+        let note = sdk_read("${path}/${op.id}.source.json",12288)
+        if (try std.json.decode<SdkNote>(note)).is_err() {
+            return sdk_step(slug,"research",op.id,"Review vendor documentation and record the source, units, constraints and required permissions.")
+        }
+        let proof = sdk_read("${path}/${op.id}.proof.json",524288)
+        let parsed = try std.json.decode<SdkProof>(proof)
+        if parsed is .Ok(prior) {
+            if prior.manifest == manifest && prior.fixtures == fixtures && prior.note == note && !prior.summary.is_empty() { continue }
+        }
+        return sdk_step(slug,"attest",op.id,"Run the offline tests and document their limitations before requesting review.")
+    }
+    sdk_step(slug,"review","","Review the manifest and evidence. Only an approved runtime check can verify live hardware.")
+}
+
+pub fn sdk_next(slug: str) -> str needs { std.sys.Fs } {
+    let path = ".local/sdk/${slug}"
+    if !valid_adapter_id(slug) { return sdk_step("","identify","","Choose a valid adapter ID.") }
+    if !sdk_dir(".local",false) || !sdk_dir(".local/sdk",false) || !sdk_dir(path,false) {
+        return sdk_step(slug,"scaffold","","Create an offline SDK draft. Use public identifiers only.")
+    }
+    let raw = sdk_read("${path}/manifest.json",16384)
+    if parse_adapter(raw) is .Some(a) {
+        if a.id == slug { return sdk_plan(a,raw,sdk_read("${path}/fixtures.json",65536)) }
+    }
+    sdk_step(slug,"repair","","Repair the draft manifest and check its ID.")
+}
+
+pub fn sdk(args: [str]) -> str needs { std.sys.Fs } {
+    if args.is_empty() || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
+        return r#"BloodLink SDK | offline adapter development
+  scaffold ID [--transport virtual|usb|ble|serial|network]
+  check FILE                         Validate a manifest
+  test ID                            Run all draft fixtures
+  test-file MANIFEST FIXTURES        Verify a portable example
+  run ID ACTION INPUT                Evaluate a draft offline
+  record ID ACTION HTTPS_URL FINDING Save research privately
+  attest ID ACTION SUMMARY           Retest and save evidence
+  plan ID                            Identify the next task
+Workspace is .local/sdk/ID. No draft receives hardware permissions."#
+    }
+    if args.len() < 2 { return "Error: missing adapter ID or file" }
+    let cmd = args[0]
+    let slug = args[1]
+    if cmd == "test-file" && args.len() == 3 {
+        let .Some(entry) = parse_adapter(sdk_read(slug,16384)) else { return "Error: missing or invalid manifest" }
+        return sdk_conform(entry,sdk_read(args[2],65536))
+    }
+    if cmd == "check" && args.len() == 2 {
+        if parse_adapter(sdk_read(slug,16384)) is .Some(a) {
+            return "{\"valid\":true,\"adapter\":\"${a.id}\",\"actions\":${a.actions.len()}}"
+        }
+        return "Error: missing or invalid manifest"
+    }
+    if !valid_adapter_id(slug) { return "Error: invalid adapter ID" }
+    if cmd == "scaffold" {
+        if args.len() == 2 { return sdk_scaffold(slug,"virtual") }
+        if args.len() == 4 && args[2] == "--transport" { return sdk_scaffold(slug,args[3]) }
+        return "Error: usage scaffold ID [--transport TYPE]"
+    }
+    if cmd == "plan" && args.len() == 2 { return sdk_next(slug) }
+    let path = ".local/sdk/${slug}"
+    if !sdk_dir(".local",false) || !sdk_dir(".local/sdk",false) || !sdk_dir(path,false) {
+        return "Error: missing or unsafe workspace"
+    }
+    let raw = sdk_read("${path}/manifest.json",16384)
+    let .Some(a) = parse_adapter(raw) else { return "Error: missing or invalid manifest" }
+    if a.id != slug { return "Error: draft ID mismatch" }
+    let fixtures = sdk_read("${path}/fixtures.json",65536)
+    if cmd == "test" && args.len() == 2 { return sdk_conform(a,fixtures) }
+    if args.len() < 4 || sdk_find(a,args[2]) == a.actions.len() { return "Error: expected a declared action" }
+    let key = args[2]
+    if cmd == "run" && args.len() == 4 {
+        let i = sdk_find(a,key)
+        let output = sdk_offline(a.actions[i].op,a.actions[i].value,args[3])
+        if output.starts_with("Error:") { return output.clone() }
+        let data = std.json.encode(output)
+        return "{\"adapter\":\"${slug}\",\"action\":\"${key}\",\"mode\":\"offline\",\"output\":${data}}"
+    }
+    let source = "${path}/${key}.source.json"
+    if cmd == "record" && args.len() == 5 {
+        let url = args[3]
+        for c in url.chars() {
+            if c <= 32 || c >= 127 || c == 92 { return "Error: malformed source URL" }
+        }
+        if !url.starts_with("https://") || url.len() <= 8 || url.len() > 1024 ||
+            url.contains("@") || url.byte(8) == 47 || url.byte(8) == 63 || url.byte(8) == 35 ||
+            args[4].trim().is_empty() || args[4].len() > 1000 { return "Error: expected HTTPS reference and brief finding" }
+        let note = SdkNote { source: url.clone(), finding: args[4].clone() }
+        if !sdk_write(source,std.json.encode(note)) { return "Error: failed to save source" }
+    } else if cmd == "attest" && args.len() == 4 {
+        let note = sdk_read(source,12288)
+        if (try std.json.decode<SdkNote>(note)).is_err() { return "Error: record a source first" }
+        let check = sdk_conform(a,fixtures)
+        if check.starts_with("Error:") { return check }
+        if args[3].trim().is_empty() || args[3].len() > 500 { return "Error: invalid summary" }
+        let proof = SdkProof { manifest: move raw, fixtures: move fixtures, note: move note, summary: args[3].clone() }
+        if !sdk_write("${path}/${key}.proof.json",std.json.encode(proof)) { return "Error: failed to save test evidence" }
+    } else { return "Error: see sdk --help" }
+    sdk_next(slug)
+}
+
+/// Synthetic offline fixture or a descriptor previously obtained by an authorized runtime.
+@derive(std.Json)
+struct SdkUsbInfo {
+    vendor_id: str
+    product_id: str
+    product: str
+    interfaces: std.Vec<str>
+}
+
+fn sdk_hex(text: str, width: u64) -> bool {
+    if text.len() != width { return false }
+    for c in text.chars() {
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)) { return false }
+    }
+    true
+}
+
+pub fn sdk_usb_field(field: str, input: str) -> str {
+    if input.len() > 4096 { return "Error: USB descriptor too large" }
+    let .Ok(info) = try std.json.decode<SdkUsbInfo>(input) else { return "Error: expected USB descriptor JSON" }
+    if !sdk_hex(info.vendor_id,4) || !sdk_hex(info.product_id,4) {
+        return "Error: invalid USB identifiers"
+    }
+    for cls in info.interfaces {
+        if !sdk_hex(cls,2) { return "Error: invalid USB interface class" }
+    }
+    if field == "vendor_id" { return move info.vendor_id }
+    if field == "product_id" { return move info.product_id }
+    if field == "product" { return move info.product }
+    if field == "interfaces" { return std.json.encode(info.interfaces) }
+    "Error: unsupported USB field"
+}
+
+fn sdk_offline(op: str, value: str, input: str) -> str {
+    if op == "usb.field" { return sdk_usb_field(value,input) }
+    virtual_call(op,value,input)
+}

@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "id": "shelf-label",
+  "name": "Shelf label",
+  "version": "0.1.0",
+  "transport": "virtual",
+  "actions": [
+    {"id":"label.format","op":"text.prefix","value":"Shelf "},
+    {"id":"zone.read","op":"literal","value":"B"}
+  ]
+}
