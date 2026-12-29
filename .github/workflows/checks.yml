@@ -4,7 +4,18 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+            sha256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+          - runner: macos-15
+            platform: macos-arm64
+            sha256: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -12,22 +23,25 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Blood compiler
         run: |
-          curl --fail --location --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          curl --fail --location --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-$PLATFORM.tar.gz" -o "$RUNNER_TEMP/blood.tar.gz"
           cd "$RUNNER_TEMP"
-          echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  blood.tar.gz" | sha256sum -c -
+          echo "${{ matrix.sha256 }}  blood.tar.gz" | shasum -a 256 -c -
           mkdir compiler
           tar xzf blood.tar.gz -C compiler
           dirname "$(find "$PWD/compiler" -name blood -type f -print -quit)" >> "$GITHUB_PATH"
+      - run: git ls-files -z | blood run tests/source.blood
       - run: blood check
       - run: blood test
       - run: blood build --opt 1 -o bloodlink-sdk
-      - name: Package the tested Linux binary and repository files
+      - name: Package tested binaries and repository files
         run: |
           mkdir dist
-          git ls-files -z | tar -czf dist/bloodlink-sdk-linux-x86_64.tar.gz bloodlink-sdk --null -T -
+          git ls-files -z > "$RUNNER_TEMP/contents"
+          printf '%s\0' bloodlink-sdk >> "$RUNNER_TEMP/contents"
+          tar -czf "dist/bloodlink-sdk-$PLATFORM.tar.gz" --null -T "$RUNNER_TEMP/contents"
           cd dist
-          sha256sum bloodlink-sdk-linux-x86_64.tar.gz > SHA256SUMS
+          shasum -a 256 "bloodlink-sdk-$PLATFORM.tar.gz" > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bloodlink-sdk-linux-x86_64
+          name: bloodlink-sdk-${{ matrix.platform }}
           path: dist/

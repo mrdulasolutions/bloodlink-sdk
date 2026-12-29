@@ -20,7 +20,8 @@ flowchart LR
 1. Identify public model and protocol identifiers. Search the [registry](https://github.com/mrdulasolutions/bloodlink-registry) for an existing adapter before creating another. Avoid searching with a serial number, Bluetooth address or private recording.
 2. Run `./bloodlink-sdk scaffold lab-sensor` once. Edit `.local/sdk/lab-sensor/manifest.json` and `fixtures.json` to describe the actual transformation. Remove every unsupported example action.
 3. Use `./bloodlink-sdk test lab-sensor` to check the entire draft. Include at least one passing case per action. Check units, negative values and boundary inputs. Rejections belong in [Blood tests](sdk_tests.blood).
-4. Run `./bloodlink-sdk plan lab-sensor` after each change. The planner returns one stage, action and task. It never grants permission to use a physical device.
+4. For serial and network actions, use `./bloodlink-sdk encode ID ACTION [INPUT]` to inspect the exact request bytes offline. Check framing, line terminators, reply sizes and command side effects against the source. Use the [synthetic probe](examples/protocol) to rehearse mixed binary and line replies.
+5. Run `./bloodlink-sdk plan lab-sensor` after each change. The planner returns one stage, action and task. It never grants permission to use a physical device.
 
 ## Rehearse the review cycle
 
@@ -35,7 +36,7 @@ ref=https://github.com/mrdulasolutions/bloodlink-sdk/blob/main/sdk.blood
 ./bloodlink-sdk plan lab-sensor
 ```
 
-The last step returns `review`. The planner compares each proof against the exact current manifest, fixtures and capability note. Changing shared files invalidates all affected attestations, even a whitespace edit. Recording new evidence for one action makes only that action's proof stale. Files are mutable local records, not signatures or independent certification.
+The last step returns `review`. The planner compares each proof against the exact current manifest, fixtures and capability note. Changing shared files invalidates all affected attestations, even a whitespace edit. Recording new evidence for one action makes only that action's proof stale. These are mutable local records. They provide no signatures or independent certification.
 
 ## When to stop
 

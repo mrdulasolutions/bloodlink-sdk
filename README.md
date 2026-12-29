@@ -1,26 +1,19 @@
 # BloodLink SDK
 
-[Linux downloads](https://github.com/mrdulasolutions/bloodlink-sdk/releases) · [Changelog](CHANGELOG.md)
-
-Build a device adapter, test it against known inputs, and hand the same manifest to an AI agent. The SDK runs locally in Blood. You can complete the first experiment without hardware, a model account or a network connection after installation.
-
-Run `./bloodlink-sdk research "Acme Meter 42"` to prepare searches for a public product name. The SDK stays offline. Your agent uses its web tools to read vendor documentation, GitHub projects and PDF manuals. Check firmware, host compatibility, framing, units and side effects before writing fixtures. Record a source and finding for each operation with `record`.
-
+[![Language Blood](https://img.shields.io/badge/language-Blood-b4233b)](https://github.com/anomalyco/blood)
 [![Checks](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml/badge.svg)](https://github.com/mrdulasolutions/bloodlink-sdk/actions/workflows/checks.yml)
-**0.4 preview** · [Runtime](https://github.com/mrdulasolutions/bloodlink) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Manifest contract](REGISTRY.md) · [Agent guide](WORKFLOW.md) · [Skill](skills/bloodlink-adapter/SKILL.md)
 
-```console
-$ ./bloodlink-sdk run lab-sensor temperature.read 235
-{"adapter":"lab-sensor","action":"temperature.read","mode":"offline","output":"23.5"}
-```
+**Describe your hardware's capabilities and test what goes over the wire.** The SDK uses Blood to validate manifests, preview outbound bytes, decode synthetic replies and track evidence for review. It runs offline without opening a device. The [BloodLink runtime](https://github.com/mrdulasolutions/bloodlink) handles live connections and access grants.
 
-The example uses a simulated sensor reporting tenths of a degree. The adapter declares the conversion. The SDK and runtime share the operation evaluator so the same input has the same meaning in both tools.
+[Quickstart](#quickstart) · [Manifest contract](REGISTRY.md) · [Agent workflow](WORKFLOW.md) · [Adapter skill](skills/bloodlink-adapter/SKILL.md) · [Registry](https://github.com/mrdulasolutions/bloodlink-registry) · [Releases](https://github.com/mrdulasolutions/bloodlink-sdk/releases)
 
 ## Quickstart
 
-Already using BloodLink? Run `./bloodlink sdk` in the runtime checkout in place of `./bloodlink-sdk` below. Each checkout has its own workspace. Choose one for each draft.
+Run `./bloodlink-sdk research "Acme Meter 42"` to prepare searches for a public product name. The SDK stays offline. Your agent uses its web tools to read vendor documentation, GitHub projects and PDF manuals. Check firmware, host compatibility, framing, units and side effects before writing fixtures. Record a source and finding for each operation with `record`.
 
-For the standalone SDK, use Linux, Git, Clang 16+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26).
+Already have BloodLink? Run `./bloodlink sdk` in the runtime directory in place of `./bloodlink-sdk`. Keep each draft in one workspace.
+
+For a standalone build use macOS or Linux, Git, Clang 16+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26).
 
 ```sh
 git clone https://github.com/mrdulasolutions/bloodlink-sdk.git
@@ -28,85 +21,72 @@ cd bloodlink-sdk
 blood check
 blood test
 blood build --opt 1 -o bloodlink-sdk
-
-./bloodlink-sdk scaffold lab-sensor
-./bloodlink-sdk check .local/sdk/lab-sensor/manifest.json
-./bloodlink-sdk test lab-sensor
-./bloodlink-sdk run lab-sensor temperature.read 235
-./bloodlink-sdk plan lab-sensor
+./bloodlink-sdk test-file examples/protocol/manifest.json examples/protocol/fixtures.json
 ```
 
-Expect two declared actions, three passing fixtures and a research task. If the ID already exists, run `test` against that draft or choose another ID. The SDK preserves existing files.
+The synthetic probe has four actions and four fixtures. It tests a fixed binary request, a three-line stream, a two-byte counter and a final line command. A passing fixture tells you that the decoder returned the expected value for the supplied bytes.
 
-## From raw input to a callable action
+## Build a draft for your device
 
-A manifest describes the whole adapter. This one formats a shelf number.
+Choose an unused ID. Start with a passive serial or TCP reader, then edit `.local/sdk/my-device/manifest.json` and `fixtures.json` to match your documented protocol.
 
-```json
-{
-  "schema": 2,
-  "id": "my-shelf",
-  "version": "0.1.0",
-  "name": "Shelf label",
-  "transport": "virtual",
-  "actions": [
-    {"id": "label.format", "op": "text.prefix", "value": "Shelf "}
-  ]
-}
+```sh
+./bloodlink-sdk scaffold my-device --transport serial
+./bloodlink-sdk check .local/sdk/my-device/manifest.json
+./bloodlink-sdk test my-device
+./bloodlink-sdk encode my-device sample.read
+./bloodlink-sdk plan my-device
 ```
 
-The caller uses `label.format`. The operation `text.prefix` defines how to compute its result. You can publish a new action using an existing operation without changing the runtime. A new wire protocol requires a reviewed transport implementation.
+The initial reader sends zero bytes. To review an example of a fixed command, copy the synthetic probe into a second draft in a fresh workspace.
 
-| Operation | Configuration | Example |
+```sh
+./bloodlink-sdk scaffold framed-probe --transport network &&
+  cp examples/protocol/manifest.json examples/protocol/fixtures.json .local/sdk/framed-probe/
+./bloodlink-sdk test framed-probe
+./bloodlink-sdk encode framed-probe probe.start
+./bloodlink-sdk run framed-probe probe.start FF000A80
+```
+
+The encoder returns `"request_hex":"a500ff"` and `"bytes":3`. The decoder normalizes the four-byte response to `"ff000a80"`. Only use commands that the device owner has reviewed against the actual protocol.
+
+| Example | Operation | What the fixture supplies |
 |---|---|---|
-| `number.scale` | Positive integer divisor | `235` divided by `10` returns `23.5` |
-| `text.prefix` | Text to prepend | `02` becomes `Shelf 02` |
-| `literal` | Constant output | A unit query returns `Celsius` |
+| [Serial reader](examples/serial) | `line.read` | A complete text line |
+| [Instrument](examples/instrument) | `line.request` | A reply to a fixed text command |
+| [Framed probe](examples/protocol) | `binary.request`, `binary.read`, `line.stream` | Hexadecimal bytes or multiple terminated lines |
+| [Bridge](examples/bridge) | `bridge.call` | A JSON response from a custom driver |
+| [USB inventory](examples/usb) | `usb.field` | Synthetic kernel descriptor JSON |
+| [Temperature](examples/temperature) and [label](examples/labels) | `number.scale`, `literal`, `text.prefix` | Offline values for pure transformations |
 
-[Temperature](examples/temperature) and [label](examples/labels) fixtures exercise virtual operations. The [USB inventory example](examples/usb) uses a real device operation against a synthetic kernel descriptor. This lets you test a hardware adapter on a machine with no attached peripherals.
+Serial and TCP adapters can combine multiple declared actions in one [bounded runtime session](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/protocols.md). A user-supplied bridge can handle additional protocols and maintain device state between calls.
 
-```sh
-./bloodlink-sdk test-file examples/labels/manifest.json examples/labels/fixtures.json
-./bloodlink-sdk test-file examples/usb/manifest.json examples/usb/fixtures.json
-```
+## Hand off to the owner
 
-A passing fixture demonstrates an offline transformation. It cannot establish that a physical sensor emitted the input or that a command reached a peripheral.
-
-## Hand off to the runtime
-
-Run these in a built [runtime checkout](https://github.com/mrdulasolutions/bloodlink). Replace the example path if your draft is elsewhere.
+Run the following in a built [runtime](https://github.com/mrdulasolutions/bloodlink) checkout after reviewing your draft. Adjust the paths if the checkouts live elsewhere.
 
 ```sh
-./bloodlink install ../bloodlink-sdk/.local/sdk/lab-sensor/manifest.json
-./bloodlink invoke lab-sensor temperature.read 235
-./bloodlink verify lab-sensor temperature.read 235 23.5
+./bloodlink registry inspect ../bloodlink-sdk/.local/sdk/my-device/manifest.json
+./bloodlink install ../bloodlink-sdk/.local/sdk/my-device/manifest.json
+./bloodlink capabilities my-device
 ```
 
-The runtime can now expose the installed action through its agent interface. Review the [registry procedure](REGISTRY.md) before submitting a public manifest. Keep raw readings, hardware identifiers and private notes out of pull requests.
+The owner chooses an [endpoint, allowed capabilities and agent scope](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/connections.md). Keep addresses, secrets, local grants and raw readings out of the public manifest. For distribution and version upgrades, see the [registry review process](https://github.com/mrdulasolutions/bloodlink-registry#review-an-upgrade).
 
 ## Command reference
 
 | After `./bloodlink-sdk` | Purpose |
 |---|---|
-| `scaffold ID [--transport TYPE]` | Create a new private draft with two example actions and fixtures |
+| `scaffold ID [--transport TYPE]` | Create a new private draft. Serial and network drafts begin with one passive reader |
 | `check FILE` | Validate a schema 2 manifest |
-| `test ID` | Compare every declared action to at least one expected output |
-| `test-file MANIFEST FIXTURES` | Check a separate pair of files without creating a workspace |
-| `run ID ACTION INPUT` | Evaluate a virtual operation or read a field from synthetic USB descriptor JSON |
-| `record ID ACTION HTTPS_URL FINDING` | Save a research note locally |
-| `attest ID ACTION SUMMARY` | Rerun all fixtures and record a review statement |
-| `plan ID` | Identify the next task for a coding agent |
+| `test ID` | Check at least one passing fixture per declared action |
+| `test-file MANIFEST FIXTURES` | Check a portable pair without creating a workspace |
+| `encode ID ACTION [INPUT]` | Preview the exact outbound stream bytes in hex |
+| `run ID ACTION INPUT` | Evaluate a transformation or decode a synthetic response |
+| `record ID ACTION HTTPS_URL FINDING` | Keep a source note locally |
+| `attest ID ACTION SUMMARY` | Rerun fixtures and save an offline review statement |
+| `plan ID` | Identify the next development task |
 
-Commands produce JSON on success. Help is plain text. Invalid operations return a nonzero exit code and a diagnostic on stderr.
+Commands produce JSON on success. Help is plain text. Rejections return a nonzero exit code and a diagnostic on stderr.
 
-## Inside the project
-
-| Path | Role |
-|---|---|
-| [sdk.blood](sdk.blood) | Operation evaluation, scaffolding, tests and planning |
-| [registry.blood](registry.blood) | Shared manifest validation from the registry |
-| [sdk_tests.blood](sdk_tests.blood) | In-memory tests for input rejection, coverage and evidence invalidation |
-| [schemas](schemas) | Editor schemas for [manifests](schemas/manifest.schema.json) and [fixtures](schemas/fixtures.schema.json) |
-| [WORKFLOW.md](WORKFLOW.md) | Agent integration and evidence lifecycle |
-
-Moving from the earlier draft format? Preserve the old directory, start a new schema 2 draft and map each old label to a supported operation. Old source scripts are never imported. See [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
+The [evaluator](sdk.blood), [validator](registry.blood) and [tests](sdk_tests.blood) are shared with the runtime. See [editor schemas](schemas), [contribution guide](CONTRIBUTING.md), [security notes](SECURITY.md) and [changelog](CHANGELOG.md).

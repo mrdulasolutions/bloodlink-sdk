@@ -1,0 +1,31 @@
+namespace sources
+
+// Input is a NUL-separated Git file list. Only Blood supplies implementation
+// code. Package metadata, fixtures, documentation and CI remain plain data.
+fn allowed_file(path: str) -> bool {
+    if path.ends_with(".blood") || path.ends_with(".json") || path.ends_with(".md") { return true }
+    if path.starts_with(".github/workflows/") && (path.ends_with(".yml") || path.ends_with(".yaml")) { return true }
+    if path == "desktop/BloodLink.app/Contents/Info.plist" { return true }
+    for name in [".gitignore",".gitattributes","package.lock","LICENSE"] {
+        if path == name || path.ends_with("/$name") { return true }
+    }
+    false
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let files = std.sys.Stdio.read_all_bytes(4194304)?.to_str()?
+        let count = 0u64
+        for path in files.split("\0") {
+            if path.is_empty() { continue }
+            if !allowed_file(path) {
+                std.sys.Stdio.eprintln("Unexpected repository file: $path")
+                return 1
+            }
+            if path.ends_with(".blood") { count += 1 }
+        }
+        if count == 0 { return 1 }
+        std.sys.Stdio.write_out("Source audit passed for $count Blood files.\n")?
+        0
+    }
+}

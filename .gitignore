@@ -4,7 +4,4 @@
 .env
 .env.*
 *.o
-*.obj
-*.exe
-__pycache__/
 /dist/

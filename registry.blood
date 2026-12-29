@@ -173,8 +173,13 @@ fn bundled_adapter(id: str) -> bool {
 fn registered_bytes(id: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     if !valid_adapter_id(id) { return "" }
     if bundled_adapter(id) { return registry_text("catalog/${id}.json", 16384)? }
-    let raw = registry_text(".local/registry/${id}.json", 16384)?
-    if raw.is_empty() || registry_digest(raw) != registry_text(".local/registry/${id}.sha256",64)? { return "" }
+    let pin = registry_text(".local/registry/${id}.sha256",64)?
+    if pin.len() != 64 { return "" }
+    for c in pin.chars() { if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return "" } }
+    let version = ".local/registry/versions/$pin.json"
+    let raw = if std.sys.Fs.exists(version)? { registry_text(version,16384)? }
+        else { registry_text(".local/registry/${id}.json",16384)? }
+    if raw.is_empty() || registry_digest(raw) != pin { return "" }
     move raw
 }
 
@@ -234,9 +239,22 @@ pub fn registry_command(args: std.Vec<str>) -> str needs { std.sys.Fs } fails { 
     if args.is_empty() || (args.len() == 1 && args[0] == "list") { return std.json.encode(list_adapters()?) }
     let op = args[0]
     if op == "--help" || op == "help" {
-        return "list | search [TERM] | research PUBLIC_MODEL | show ID | inspect FILE | install ID | install FILE.json [SHA256] | verify ID | export ID FILE | index [DIR] | check [DIR [SHA256]]"
+        return "list | search [TERM] | research PUBLIC_MODEL | review ID | show ID | inspect FILE | install ID | install FILE.json [SHA256] | updates | upgrade ID SHA256 | verify ID | export ID FILE | index [DIR] | check [DIR [SHA256]]"
     }
     if op == "research" && args.len() == 2 { return catalog_research(args[1])? }
+    if op == "updates" || op == "upgrade" || op == "review" {
+        let dir = active_catalog()?
+        if dir.is_empty() { return "Error: catalog integrity check failed" }
+        if op == "updates" && args.len() == 1 { return registry_updates(dir)? }
+        if op == "upgrade" && args.len() == 3 { return registry_upgrade(dir,args[1],args[2])? }
+        if op == "review" && args.len() == 2 && valid_adapter_id(args[1]) {
+            let raw = registry_text("$dir/${args[1]}.json",16384)?
+            let .Some(record) = parse_adapter(raw) else { return "Error: adapter missing from catalog" }
+            if record.id != args[1] { return "Error: incorrect catalog ID" }
+            return "{\"sha256\":\"${registry_digest(raw)}\",\"manifest\":$raw}"
+        }
+        return "Error: use updates, review ID or upgrade ID SHA256"
+    }
     if (op == "index" || op == "check") && args.len() <= 3 {
         let dir = if args.len() >= 2 { args[1].clone() } else { "catalog" }
         if op == "index" && args.len() <= 2 { return rebuild_index(dir)? }
@@ -252,7 +270,7 @@ pub fn registry_command(args: std.Vec<str>) -> str needs { std.sys.Fs } fails { 
             if item.name == "index.json" { continue }
             let raw = registry_text("$dir/${item.name}",16384)?
             let .Some(a) = parse_adapter(raw) else { return "Error: invalid record" }
-            if args.len() == 1 || std.json.encode(a).contains(args[1]) { matches.push(move a) }
+            if args.len() == 1 || std.text.ascii_lower_str(std.json.encode(a)).contains(std.text.ascii_lower_str(args[1])) { matches.push(move a) }
         }
         return std.json.encode(matches)
     }
