@@ -121,3 +121,13 @@ test "encoder previews reviewed bytes offline, including empty passive requests"
         assert sdk(["encode","probe","other"]).starts_with("Error:")
     }
 }
+
+test "offline drafts cannot shadow the runtime media driver" {
+    provide {std.sys.MemFs} {
+        let id="mentra-live-sample"
+        assert sdk(["scaffold",id.clone()]).starts_with("Error:")
+        assert sdk_next(id).contains("identify")
+        assert !std.sys.Fs.exists(".local/sdk/mentra-live-sample")?
+        assert parse_adapter(r#"{"schema":2,"id":"third-party","version":"1.0.0","name":"Fake","transport":"ble","actions":[{"id":"camera.capture","op":"ble.photo_once","value":""}]}"#).is_none()
+    }
+}

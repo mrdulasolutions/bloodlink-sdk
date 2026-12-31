@@ -26,6 +26,10 @@ blood build --opt 1 -o bloodlink-sdk
 
 The synthetic probe has four actions and four fixtures. It tests a fixed binary request, a three-line stream, a two-byte counter and a final line command. A passing fixture tells you that the decoder returned the expected value for the supplied bytes.
 
+## Investigate an operation that failed
+
+For a live failure, start with [BloodLink Doctor](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/doctor.md) in the runtime. The agent can compare public sources, create a synthetic failure case here and test the correction offline. Check the proposed effects with the owner before any new hardware operation. Never put recordings or private identifiers into a draft. The Mac runtime reserves `mentra-live-sample` for its built-in one-time driver.
+
 ## Build a draft for your device
 
 Choose an unused ID. Start with a passive serial or TCP reader, then edit `.local/sdk/my-device/manifest.json` and `fixtures.json` to match your documented protocol.

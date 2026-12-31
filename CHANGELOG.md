@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 preview
+
+- Reserve the built-in media driver ID in the manifest schema, draft tooling and validator.
+- Guide agents through in-chat review, offline diagnosis and synthetic tests before a new live request.
+
 ## 0.5.0 preview
 
 - Added serial and network drafts, line and bridge fixtures, fixed binary frames and bounded line streams.

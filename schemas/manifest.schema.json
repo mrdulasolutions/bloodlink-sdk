@@ -8,7 +8,7 @@
   "required": ["schema","id","version","name","transport","actions"],
   "properties": {
     "schema": {"const": 2},
-    "id": {"type":"string","pattern":"^[a-z][a-z0-9-]{0,62}$","not":{"const":"index"}},
+    "id": {"type":"string","pattern":"^[a-z][a-z0-9-]{0,62}$","not":{"enum":["index","mentra-live-sample"]}},
     "name": {"type":"string","minLength":1,"maxLength":80,"pattern":"^[ -!#-\\[\\]-~]+$","not":{"pattern":"^ +$"}},
     "version": {"type":"string","pattern":"^(0|[1-9][0-9]{0,6})(\\.(0|[1-9][0-9]{0,6})){2}$"},
     "transport": {"enum":["virtual","usb","ble","serial","network"]},

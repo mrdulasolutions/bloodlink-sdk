@@ -4,6 +4,8 @@
 
 The distribution unit is a single UTF-8 JSON manifest. Public manifests contain declarative operations. They cannot launch executables or supply filesystem targets. The runtime owner selects the endpoint and authorizes hardware actions.
 
+The [one-time media driver](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/mentra.md#local-mac-sample-driver) is built into the Mac runtime. Its `ble.photo_once` and `ble.audio_once` operations cannot be supplied by a community manifest. The published `mentra-live` entry remains limited to inspection, battery and status.
+
 ## Format and limits
 
 See the [temperature example](examples/temperature/manifest.json) and [editor schema](schemas/manifest.schema.json). The [Blood validator](registry.blood) checks byte bounds and semantic restrictions beyond the editor schema. Unknown fields are rejected.
@@ -11,7 +13,7 @@ See the [temperature example](examples/temperature/manifest.json) and [editor sc
 | Field | Rule |
 |---|---|
 | `schema` | Integer `2` |
-| `id` | Lowercase ASCII letter followed by lowercase letters, digits or hyphens. At most 63 bytes. The ID `index` is reserved |
+| `id` | Lowercase ASCII letter followed by lowercase letters, digits or hyphens. At most 63 bytes. The names `index` and `mentra-live-sample` are reserved for internal use |
 | `version` | Three dot-separated decimal numbers, each one to seven digits with no redundant leading zeros |
 | `name` | Nonblank printable ASCII, up to 80 bytes. No double quote or backslash |
 | `transport` | `virtual`, `usb`, `ble`, `serial` or `network`. A label alone grants no transport access |
