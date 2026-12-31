@@ -172,11 +172,10 @@ Workspace is .local/sdk/ID. No draft receives hardware permissions."#
     if cmd == "research" && args.len() == 2 { return research_brief(slug) }
     if cmd == "test-file" && args.len() == 3 {
         let .Some(entry) = parse_adapter(sdk_read(slug,16384)) else { return "Error: missing or invalid manifest" }
-        if entry.id=="mentra-live-sample" {return "Error: runtime-only driver"}
         return sdk_conform(entry,sdk_read(args[2],65536))
     }
     if cmd == "check" && args.len() == 2 {
-        if parse_adapter(sdk_read(slug,16384)) is .Some(a) && a.id!="mentra-live-sample" {
+        if parse_adapter(sdk_read(slug,16384)) is .Some(a) {
             return "{\"valid\":true,\"adapter\":\"${a.id}\",\"actions\":${a.actions.len()}}"
         }
         return "Error: missing or invalid manifest"
@@ -306,6 +305,7 @@ fn decode_stream(value: str, input: str) -> str {
 }
 
 fn sdk_offline(op: str, value: str, input: str) -> str {
+    if op=="ble.photo_once" || op=="ble.audio_once" || op=="ble.av_once" {return media_replay(op,input)}
     if op == "line.stream" { return decode_stream(value,input) }
     if op == "binary.request" || op == "binary.read" {
         let n = binary_reply_size(op,value)

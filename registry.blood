@@ -88,13 +88,22 @@ fn registry_operation(a: Adapter, action: Operation) -> bool {
     }
     if !action.value.is_empty() { return false }
     if a.id == "linux-usb" && a.transport == "usb" { return action.op == "usb.describe" }
+    if a.id=="mentra-live-sample" && a.transport=="ble" {
+        return (action.id=="camera.capture" && action.op=="ble.photo_once") ||
+               (action.id=="microphone.sample" && action.op=="ble.audio_once") ||
+               (action.id=="av.stream" && action.op=="ble.av_once")
+    }
     a.id == "mentra-live" && a.transport == "ble" &&
         (action.op == "ble.battery" || action.op == "ble.status" || action.op == "ble.inspect")
 }
 
 pub fn valid_adapter(a: Adapter) -> bool {
-    // The private one-use media driver is compiled into the Mac runtime.
-    if a.id=="mentra-live-sample" {return false}
+    // Only the compiled-in driver can supply this definition. A different
+    // transport or additional operations must not shadow it in a draft.
+    if a.id=="mentra-live-sample" {
+        let .Ok(builtin)=try std.json.decode<Adapter>(SAMPLE_MANIFEST) else {return false}
+        return std.json.encode(a)==std.json.encode(builtin)
+    }
     if a.schema != 2 || !valid_adapter_id(a.id) || a.name.trim().is_empty() || a.name.len() > 80 { return false }
     for c in a.name.chars() {
         if c < 32 || c > 126 || c == 34 || c == 92 { return false }
@@ -149,7 +158,7 @@ fn registry_index(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError,
         if !valid_adapter_id(id) { return "" }
         let raw = registry_text("$dir/$id.json", 16384)?
         let .Some(a) = parse_adapter(raw) else { return "" }
-        if a.id != id { return "" }
+        if a.id != id || (id=="mentra-live-sample" && raw!=SAMPLE_MANIFEST) { return "" }
         rows.push("\"${id}\":\"${registry_digest(raw)}\"")
     }
     let body = std.text.join(rows, ",")
@@ -174,7 +183,11 @@ fn bundled_adapter(id: str) -> bool {
 
 fn registered_bytes(id: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     if !valid_adapter_id(id) { return "" }
-    if id=="mentra-live-sample" {return ""}
+    if id=="mentra-live-sample" {
+        let media=registry_text("catalog/mentra-live-sample.json",16384)?
+        if media==SAMPLE_MANIFEST {return move media}
+        return ""
+    }
     if bundled_adapter(id) { return registry_text("catalog/${id}.json", 16384)? }
     let pin = registry_text(".local/registry/${id}.sha256",64)?
     if pin.len() != 64 { return "" }
@@ -196,6 +209,7 @@ pub fn list_adapters() -> std.Vec<Adapter> needs { std.sys.Fs } fails { std.sys.
     let items = std.Vec.new<Adapter>()
     let ids = std.Vec.new<str>()
     for key in ["demo-sensor","linux-usb","mentra-live"] { ids.push(key.clone()) }
+    ids.push("mentra-live-sample")
     if std.sys.Fs.exists(".local/registry")? {
         for item in std.sys.Fs.list(".local/registry")? {
             if !item.name.ends_with(".json") { continue }

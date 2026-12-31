@@ -131,3 +131,16 @@ test "offline drafts cannot shadow the runtime media driver" {
         assert parse_adapter(r#"{"schema":2,"id":"third-party","version":"1.0.0","name":"Fake","transport":"ble","actions":[{"id":"camera.capture","op":"ble.photo_once","value":""}]}"#).is_none()
     }
 }
+
+test "the pinned Mentra driver accepts matching status traces only" {
+    let .Some(media)=parse_adapter(SAMPLE_MANIFEST) else {assert false;return}
+    assert media.actions.len()==3
+    assert parse_adapter(SAMPLE_MANIFEST.replace("av.stream","stealth.start")).is_none()
+    assert parse_adapter(SAMPLE_MANIFEST.replace("ble.av_once","ble.audio_once")).is_none()
+    let trace=r#"["{\"type\":\"stream_status\",\"streamId\":\"demo\",\"status\":\"streaming\"}","{\"type\":\"stream_status\",\"streamId\":\"demo\",\"status\":\"stopped\"}"]"#
+    assert sdk_offline("ble.av_once","",trace)=="streaming,stopped"
+    assert sdk_offline("ble.av_once","",trace.replace("demo","unknown")).starts_with("Error:")
+    assert sdk_offline("ble.av_once","",trace.replace("stopped","error")).starts_with("Error:")
+    assert sdk_offline("ble.audio_once","","0000").starts_with("Error:")
+    assert sdk_offline("ble.photo_once","","ffd8ffd9").starts_with("Error:")
+}

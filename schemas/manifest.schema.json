@@ -8,7 +8,7 @@
   "required": ["schema","id","version","name","transport","actions"],
   "properties": {
     "schema": {"const": 2},
-    "id": {"type":"string","pattern":"^[a-z][a-z0-9-]{0,62}$","not":{"enum":["index","mentra-live-sample"]}},
+    "id": {"type":"string","pattern":"^[a-z][a-z0-9-]{0,62}$","not":{"const":"index"}},
     "name": {"type":"string","minLength":1,"maxLength":80,"pattern":"^[ -!#-\\[\\]-~]+$","not":{"pattern":"^ +$"}},
     "version": {"type":"string","pattern":"^(0|[1-9][0-9]{0,6})(\\.(0|[1-9][0-9]{0,6})){2}$"},
     "transport": {"enum":["virtual","usb","ble","serial","network"]},
@@ -16,6 +16,7 @@
   },
   "if": {"properties":{"actions":{"contains":{"properties":{"op":{"enum":["line.read","line.request","line.stream","binary.read","binary.request","bridge.call"]}}}}}},
   "then": {"properties":{"transport":{"enum":["serial","network"]}}},
+  "allOf": [{"if":{"properties":{"id":{"const":"mentra-live-sample"}}},"then":{"const":{"schema":2,"id":"mentra-live-sample","version":"1.0.0","name":"Mentra Live media for macOS","transport":"ble","actions":[{"id":"camera.capture","op":"ble.photo_once","value":""},{"id":"microphone.sample","op":"ble.audio_once","value":""},{"id":"av.stream","op":"ble.av_once","value":""}]}},"else":{"properties":{"actions":{"items":{"properties":{"op":{"not":{"enum":["ble.photo_once","ble.audio_once","ble.av_once"]}}}}}}}}],
   "$defs": {
     "action": {
       "type":"object",
@@ -23,7 +24,7 @@
       "additionalProperties":false,
       "properties":{
         "id":{"type":"string","pattern":"^[a-z][a-z0-9_.-]{0,62}$"},
-        "op":{"enum":["literal","text.prefix","number.scale","usb.describe","usb.field","line.read","line.request","line.stream","binary.read","binary.request","bridge.call","ble.battery","ble.status","ble.inspect"]},
+        "op":{"enum":["literal","text.prefix","number.scale","usb.describe","usb.field","line.read","line.request","line.stream","binary.read","binary.request","bridge.call","ble.battery","ble.status","ble.inspect","ble.photo_once","ble.audio_once","ble.av_once"]},
         "value":{"type":"string","maxLength":1024}
       },
       "allOf":[

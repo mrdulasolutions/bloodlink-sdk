@@ -28,7 +28,11 @@ The synthetic probe has four actions and four fixtures. It tests a fixed binary 
 
 ## Investigate an operation that failed
 
-For a live failure, start with [BloodLink Doctor](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/doctor.md) in the runtime. The agent can compare public sources, create a synthetic failure case here and test the correction offline. Check the proposed effects with the owner before any new hardware operation. Never put recordings or private identifiers into a draft. The Mac runtime reserves `mentra-live-sample` for its built-in one-time driver.
+For a live failure, start with [BloodLink Doctor](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/doctor.md) in the runtime. The agent can compare public sources, create a synthetic failure case here and test the correction offline. Check the proposed effects with the owner before any new hardware operation. Never put recordings or private identifiers into a draft. See the [Mentra Live media example](https://github.com/mrdulasolutions/bloodlink-registry/tree/main/packages/mentra-live-sample) for an end-to-end package. With the registry cloned next to this checkout, run the following offline test on macOS or Linux. Expect three actions and three fixtures to pass. Use a new ID for your own draft.
+
+```sh
+./bloodlink-sdk test-file ../bloodlink-registry/catalog/mentra-live-sample.json ../bloodlink-registry/packages/mentra-live-sample/fixtures.json
+```
 
 ## Build a draft for your device
 

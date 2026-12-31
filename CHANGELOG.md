@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Support the pinned Mentra Live media 1.0.0 manifest and synthetic JPEG, LC3 and stream status traces on macOS and Linux.
+- Check the three reference fixtures with `test-file`. Reject rebindings and preserve the prohibition on draft overrides.
+
 ## 0.5.1 preview
 
 - Reserve the built-in media driver ID in the manifest schema, draft tooling and validator.

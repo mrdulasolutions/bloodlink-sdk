@@ -4,7 +4,7 @@
 
 The distribution unit is a single UTF-8 JSON manifest. Public manifests contain declarative operations. They cannot launch executables or supply filesystem targets. The runtime owner selects the endpoint and authorizes hardware actions.
 
-The [one-time media driver](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/mentra.md#local-mac-sample-driver) is built into the Mac runtime. Its `ble.photo_once` and `ble.audio_once` operations cannot be supplied by a community manifest. The published `mentra-live` entry remains limited to inspection, battery and status.
+The [Mentra Live reference package](https://github.com/mrdulasolutions/bloodlink-registry/tree/main/packages/mentra-live-sample) binds `ble.photo_once`, `ble.audio_once` and `ble.av_once` exclusively to the reviewed Mac driver. All three require empty values, the exact version and ordered action list, and fresh authorization for live use. The media definition may be reviewed and replayed across platforms. Community drafts cannot substitute their own operations. The separate `mentra-live` definition remains limited to telemetry and inspection.
 
 ## Format and limits
 
@@ -13,7 +13,7 @@ See the [temperature example](examples/temperature/manifest.json) and [editor sc
 | Field | Rule |
 |---|---|
 | `schema` | Integer `2` |
-| `id` | Lowercase ASCII letter followed by lowercase letters, digits or hyphens. At most 63 bytes. The names `index` and `mentra-live-sample` are reserved for internal use |
+| `id` | Lowercase ASCII letter followed by lowercase letters, digits or hyphens. At most 63 bytes. `index` is reserved. Only the exact reference manifest can use `mentra-live-sample` |
 | `version` | Three dot-separated decimal numbers, each one to seven digits with no redundant leading zeros |
 | `name` | Nonblank printable ASCII, up to 80 bytes. No double quote or backslash |
 | `transport` | `virtual`, `usb`, `ble`, `serial` or `network`. A label alone grants no transport access |

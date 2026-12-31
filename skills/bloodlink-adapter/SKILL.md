@@ -23,6 +23,12 @@ After inspection, explain what actually responded. Ask the returned `question` i
 
 See the [task and contribution guide](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/goals.md).
 
+## Try the Mentra Live reference package
+
+Use the [offline example](https://github.com/mrdulasolutions/bloodlink-registry/tree/main/packages/mentra-live-sample) first. After an approved `mentra-live` inspection, clarify whether the owner wants one `camera.capture`, one `microphone.sample` (a private WAV), or `av.stream` (both sensors). For the latter use only a trusted chat host with forms. Ask the owner to check glasses Wi-Fi, an idle camera and a receiver they control. Never collect a receiver URL or stream key in tool arguments or chat text.
+
+Set the chosen goal, use `use_adapter` with `mentra-live-sample` and obtain fresh investigation and action approvals. Invoke the selected action on the approved alias without input. For `av.stream` the host asks the owner directly for a non-secret RTMPS destination. Explain that both tracks leave the glasses and the receiver can publish or store them. Cancel the tool to end early. BloodLink requests stop within 30 seconds. If shutdown is uncertain, tell the owner to power the glasses off immediately. A successful status exchange still requires checking both tracks at the receiver. Never substitute combined streaming for single-sensor consent.
+
 ## Work through MCP without shell access
 
 - Use a separate `mcp --agent LABEL --chat` with a trusted form-capable host for each development client. Begin with local matching. Use `add` or `research` for optional GitHub lookups. Never send private selectors, raw advertisements or an entire conversation to search engines.
