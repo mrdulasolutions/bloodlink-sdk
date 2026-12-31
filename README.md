@@ -73,6 +73,18 @@ Run the following in a built [runtime](https://github.com/mrdulasolutions/bloodl
 
 The owner chooses an [endpoint, allowed capabilities and agent scope](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/connections.md). Keep addresses, secrets, local grants and raw readings out of the public manifest. For distribution and version upgrades, see the [registry review process](https://github.com/mrdulasolutions/bloodlink-registry#review-an-upgrade).
 
+## Test a contributed package
+
+The runtime's [task workflow](https://github.com/mrdulasolutions/bloodlink/blob/main/docs/goals.md) lets an agent map a user's desired outcome to actions and find an existing adapter or build missing support. The owner reviews new permissions and confirms the outcome before the agent offers a contribution. Keep a draft intended for automatic packaging in the runtime workspace so it can verify the offline evidence and the installed manifest.
+
+To replay a proposed package offline from a registry checkout, substitute the adapter ID below.
+
+```sh
+../bloodlink-sdk/bloodlink-sdk test-file catalog/ID.json packages/ID/fixtures.json
+```
+
+The synthetic fixtures test the adapter's transformations. Each new owner must separately authorize and verify operations on their device.
+
 ## Command reference
 
 | After `./bloodlink-sdk` | Purpose |
