@@ -1,0 +1,15 @@
+namespace bloodlink
+
+test "stream replay accepts in-progress status aliases and requires a correlated, clean stop" {
+    let raw=r#"{"type":"stream_status","streamId":"demo","status":"STATE"}"#
+    let trace=Vec.new<str>()
+    for value in ["starting","CONNECTING","active","not_streaming"] {
+        trace.push(raw.replace("STATE",value))
+    }
+    assert media_replay("ble.av_once",std.json.encode(trace))=="streaming,stopped"
+    trace[3]=trace[3].replace("demo","other")
+    assert media_replay("ble.av_once",std.json.encode(trace)).starts_with("Error:")
+    trace[3]=raw.replace("STATE","error")
+    trace.push(raw.replace("STATE","stopped"))
+    assert media_replay("ble.av_once",std.json.encode(trace)).starts_with("Error:")
+}

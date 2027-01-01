@@ -121,24 +121,52 @@ fn media_replay(op: str,input: str) -> str {
     "Error: invalid media packets"
 }
 
+// State spellings from Mentra Apple SDK 3.4.0, StreamModels.swift.
+// Keep an allowlisted cause only. Never emit device text or stream URLs.
 struct AvState {
     live: bool = false
     stopped: bool = false
     failed: bool = false
+    progress: str = "no_status"
+    fault: str = ""
+}
+
+fn av_failure_kind(detail:str) -> str {
+    let value=std.text.ascii_lower_str(detail)
+    if value.contains("wifi") || value.contains("wi-fi") || value.contains("no network") {return "wifi"}
+    if value.contains("permission") || value.contains("denied") {return "permission"}
+    if value.contains("busy") || value.contains("in use") {return "busy"}
+    if value.contains("battery") {return "battery"}
+    if value.contains("thermal") || value.contains("overheat") {return "thermal"}
+    if value.contains("passphrase") || value.contains("badsecret") {return "encryption"}
+    if value.contains("unsupported") || value.contains("invalid url") {return "unsupported"}
+    if value.contains("camera") {return "camera"}
+    if value.contains("connect") || value.contains("timeout") || value.contains("unreachable") {return "connection"}
+    "device_error"
 }
 
 fn av_event(mut state: AvState,raw: [u8],id: str) {
     let root=std.json.Cursor.new(raw)
     let nested=root.str_or("C","") ?? ""
     let obj=if nested.starts_with("{") {std.json.Cursor.new(nested)} else {root}
-    if (obj.str_or("type","") ?? "")!="stream_status" || (obj.str_or("streamId","") ?? "")!=id {return}
-    let status=obj.str_or("status","") ?? ""
-    if status=="streaming" {
-        if state.stopped {state.failed=true}
+    if id.is_empty() || (obj.str_or("type","") ?? "")!="stream_status" || (obj.str_or("streamId","") ?? "")!=id {return}
+    let status=std.text.ascii_lower_str(obj.str_or("status","") ?? "")
+    if status=="streaming" || status=="streaming_started" || status=="active" {
+        if state.stopped {state.failed=true;state.fault="out_of_order"}
         state.live=true
-    } else if status=="stopped" {
+        state.progress="streaming"
+    } else if status=="stopped" || status=="not_streaming" {
         state.stopped=true
-    } else if status!="initializing" && status!="stopping" {
+    } else if status=="initializing" || status=="starting" || status=="connecting" {
+        state.progress=status.clone()
+    } else if status!="stopping" {
         state.failed=true
+        if state.fault.is_empty() {
+            state.fault=if status=="error" || status=="error_not_streaming" {
+                av_failure_kind(obj.str_or("errorDetails","") ?? "")
+            } else if status=="reconnecting" || status=="reconnect_failed" || status=="disconnected" || status=="timeout" {
+                "connection"
+            } else {"unknown_status"}
+        }
     }
 }
